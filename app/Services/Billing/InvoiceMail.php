@@ -87,6 +87,21 @@ final class InvoiceMail
         return $pdf->output(['compress' => 0]);
     }
 
+    /** Drain only previously authorized copies. Never reclaim an ambiguous SMTP send. */
+    public function dispatchDue(int $port): array
+    {
+        abort_unless(app()->environment('testing', 'local') && $port >= 1024 && $port <= 65535, 403);
+        $ids = DB::table('invoice_mail_outbox')->whereIn('state', ['queued', 'retry'])
+            ->where('available_at', '<=', now())->orderBy('available_at')->orderBy('id')->limit(20)->pluck('id');
+        $counts = [];
+        foreach ($ids as $id) {
+            $state = $this->deliver($id, $port);
+            $counts[$state] = ($counts[$state] ?? 0) + 1;
+        }
+
+        return $counts;
+    }
+
     public function deliver(string $id, int $port): string
     {
         abort_unless(app()->environment('testing', 'local') && $port >= 1024 && $port <= 65535, 403);

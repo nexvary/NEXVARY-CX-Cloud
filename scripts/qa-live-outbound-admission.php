@@ -98,7 +98,7 @@ if ($stage === 'prepare' || $cutoff) {
     $extension->forceFill(['billing_account_id' => $account->id])->saveOrFail();
     abort_unless($selected->update(['dial_pattern' => PHONE_DIGITS]) === 1, 500);
     OutboundRoute::forTenant($tenant->id)->where('name', "Synthetic gateway freeze {$run} alternate")
-        ->update(['dial_pattern' => '(?:584[23]|201000000(?:001|480|486|500|502|503|504|408|603))']);
+        ->update(['dial_pattern' => '(?:584[23]|201000000(?:001|404|488|480|486|500|502|503|504|408|603))']);
 }
 
 if ($stage === 'prepare' || $cutoff) {

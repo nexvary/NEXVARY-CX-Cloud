@@ -40,7 +40,7 @@ call() {
     fi
     if [[ "$result" == failure ]]; then
         # Sofia maps several gateway replies to the same Q.850 cause.
-        sed -i '/response="failure"/c\  <recv response="403" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="408" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="480" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="486" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="500" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="502" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="503" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="603" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="504" response_txn="authenticated"/>\n  <label id="failed"/>' "$scenario"
+        sed -i '/response="failure"/c\  <recv response="403" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="408" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="404" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="488" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="480" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="486" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="500" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="502" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="503" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="603" optional="true" response_txn="authenticated" next="failed"/>\n  <recv response="504" response_txn="authenticated"/>\n  <label id="failed"/>' "$scenario"
     fi
     if [[ ${6:-} == private ]]; then
         sed -i '/^Contact:/i Privacy: id\nX-Nexvary-Privacy: id' "$scenario"
@@ -233,7 +233,7 @@ echo 'Provider refusal settled without a debit.'
 peer 5612 9704 0 scripts/qa-live-outbound-admission.failures.xml
 refusal=${pids[-1]}
 count=1
-for code in 480 486 500 502 503 504 408 603; do
+for code in 404 488 480 486 500 502 503 504 408 603; do
     stage="failure-$code"
     echo "Checking lab failure SIP $code"
     call a "201000000$code" "$((5740+count))" 9760 failure
@@ -245,17 +245,17 @@ done
 stage=finish-matrix
 # Let SIPp finish its last ACK/timewait. Soft-stop during that timer
 # can leave the Ubuntu SIPp process waiting indefinitely.
-test 8 -eq "$(grep -c '^ACK ' "$test_dir/peer-5612.messages")"
+test 10 -eq "$(grep -c '^ACK ' "$test_dir/peer-5612.messages")"
 sleep .5
 kill -USR1 "$refusal"
 if ! timeout 12 tail --pid="$refusal" -f /dev/null; then
     kill -KILL "$refusal" 2>/dev/null || true
-    echo "Failure UAS did not finish eight dialogs" >&2
+    echo "Failure UAS did not finish ten dialogs" >&2
     exit 1
 fi
 wait "$refusal"
 echo "PASS gateway SIP failure matrix drained"
-[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 8 ]]
+[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 10 ]]
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid

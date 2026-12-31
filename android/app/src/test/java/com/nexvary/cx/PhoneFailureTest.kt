@@ -28,7 +28,7 @@ class PhoneFailureTest {
     }
 
     @Test fun mapsEveryReviewedStatusWithoutLeakingUntrustedTraceData() {
-        val codes = listOf(403, 404, 408, 480, 486, 487, 488, 500, 502, 503, 603)
+        val codes = listOf(403, 404, 408, 480, 486, 487, 488, 500, 502, 503, 504, 603)
         for (ar in listOf(false, true)) {
             val labels = codes.map {
                 val label = sipFailure(it, "unsafe-trace", ar)

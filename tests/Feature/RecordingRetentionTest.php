@@ -281,6 +281,15 @@ it('withholds decodable audio until the call ends and recovers a seal interrupte
     $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
     expect(file_get_contents($path))->toBe($original);
     $call->forceFill(['ended_at' => now()->subDay()])->save();
+    $lock = fopen($path, 'rb');
+    try {
+        expect(flock($lock, LOCK_EX | LOCK_NB))->toBeTrue();
+        expect(fn () => app(\App\Services\PBX\RecordingVault::class)->seal($call, $path))
+            ->toThrow(RuntimeException::class, 'Recording not ready');
+        expect(file_get_contents($path))->toBe($original);
+    } finally {
+        fclose($lock);
+    }
     // The atomic replacement succeeded, but the database transaction did not commit.
     app(\App\Services\PBX\RecordingVault::class)->seal($call, $path);
     $cipher = file_get_contents($path);

@@ -37,6 +37,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);
+        if (app()->environment('testing', 'local') && config('nexvary.invoice_lab_port') !== null) {
+            $schedule->call(static function () {
+                $port = filter_var(config('nexvary.invoice_lab_port'), FILTER_VALIDATE_INT);
+                app(\App\Services\Billing\InvoiceMail::class)->dispatchDue($port ?: 0);
+            })->name('nexvary:billing:invoice-lab-due')->everyMinute()->withoutOverlapping(10);
+        }
         $schedule->command('nexvary:billing:alerts')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('nexvary:billing:release-expired-holds')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:billing:monthly-drafts')->dailyAt('03:20')->withoutOverlapping(60);

@@ -26,13 +26,19 @@ final class RecordingVault
 
     public function seal(CallRecord $call, string $path): void
     {
+        if (!$call->ended_at || realpath($path) !== $path) {
+            throw new RuntimeException('Recording not ready');
+        }
         $input = fopen($path, 'rb');
         $stat = fstat($input);
+        if ($stat['nlink'] !== 1 || !flock($input, LOCK_EX | LOCK_NB)) {
+            throw new RuntimeException('Recording not ready');
+        }
         if (fread($input, 8) === self::MAGIC) {
             $this->decode($input, $call);
             return;
         }
-        if (!WaveAudio::hasSamples($path, true) || !flock($input, LOCK_EX | LOCK_NB)) {
+        if (!WaveAudio::hasSamples($path, true)) {
             throw new RuntimeException('Recording not ready');
         }
         rewind($input);
@@ -54,7 +60,10 @@ final class RecordingVault
                 $this->write($out, sodium_crypto_secretstream_xchacha20poly1305_push($state, $chunk, '',
                     $left <= self::BLOCK ? SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL : 0));
             }
-            if (!fsync($out) || fseek($out, 8) !== 0 || $this->decode($out, $call) !== hash_final($hash)) {
+            // The recorder may rewrite a WAV header in place within the same mtime second.
+            $digest = hash_final($hash);
+            if (!fsync($out) || fseek($out, 8) !== 0 || $this->decode($out, $call) !== $digest
+                || hash_file('sha256', $path) !== $digest) {
                 throw new RuntimeException('Recording verification failed');
             }
             clearstatcache(true);
