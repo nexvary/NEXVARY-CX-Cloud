@@ -2,6 +2,9 @@
 session:setAutoHangup(false)
 local queue, cap, prompt, orbit, domain = argv[1], tonumber(argv[2]), argv[3], argv[4], argv[5]
 local api, uuid = freeswitch.API(), session:get_uuid()
+-- Only this invocation can resume a lost COMMIT acknowledgement. A new
+-- invocation must still obey the replay fence even if it has the same UUID.
+local committing, position, token = false, nil, nil
 local function reserve(db)
     assert(queue:match("^nexvary%-q%-%x[%x%-]+@[%w%.%-]+$") and uuid:match("^[%x%-]+$"))
     assert(db:query("BEGIN IMMEDIATE"))
@@ -12,11 +15,12 @@ local function reserve(db)
     assert(db:query("CREATE INDEX IF NOT EXISTS attempts_age ON attempts(q,started)"))
     local filter = " WHERE q='" .. queue .. "'"
     assert(db:query("DELETE FROM attempts" .. filter .. " AND started < " .. (os.time() - 7*86400)))
-    local replay = false
-    assert(db:query("SELECT leg FROM attempts" .. filter .. " AND leg='" .. uuid .. "'", function()
+    local replay, own = false, false
+    assert(db:query("SELECT leg,state FROM attempts" .. filter .. " AND leg='" .. uuid .. "'", function(row)
         replay = true
+        own = token and row.state == "admitted:" .. token
     end))
-    local pending, seen, columns = {}, {}, {}
+    local pending, seen, columns, current = {}, {}, {}, false
     assert(db:query("SELECT leg FROM slots" .. filter, function(row)
         pending[#pending+1] = row.leg
     end))
@@ -32,6 +36,10 @@ local function reserve(db)
             else
                 assert(cells[columns.queue] == queue)
                 local state = cells[columns.state]
+                if state == "Waiting" or state == "Trying" or state == "Answered" then
+                    local id = assert(cells[columns.session_uuid]):lower()
+                    if id == uuid:lower() then current = true end
+                end
                 -- An answered member may outlive the channel variable on a replay.
                 if state == "Answered" and cells[columns.session_uuid] == uuid then replay = true end
                 if state == "Waiting" or state == "Trying" then
@@ -57,17 +65,25 @@ local function reserve(db)
             end
         end
     end
+    if committing and own and not current and session:getVariable("nexvary_slot") == queue
+        and session:getVariable("cc_agent_bridged") ~= "true" then
+        assert(db:query("COMMIT"))
+        return position
+    end
     -- Never re-enter callcenter for an already queued or reserved channel.
-    if replay or seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
+    if current or replay or seen[uuid] or session:getVariable("cc_agent_bridged") == "true" then
         assert(db:query("COMMIT"))
         return -1
     end
     local waiting = 0
     for _ in pairs(seen) do waiting = waiting + 1 end
     if cap == 0 or waiting < cap then
-        assert(db:query("INSERT INTO attempts VALUES('" .. queue .. "','" .. uuid .. "'," .. os.time() .. ",'admitted')"))
+        token = token or api:execute("create_uuid", "")
+        assert(token and token:match("^[%x%-]+$") and #token == 36)
+        assert(db:query("INSERT INTO attempts VALUES('" .. queue .. "','" .. uuid .. "'," .. os.time() .. ",'admitted:" .. token .. "')"))
         session:setVariable("nexvary_slot", queue)
         assert(db:query("INSERT OR IGNORE INTO slots VALUES('" .. queue .. "','" .. uuid .. "')"))
+        committing, position = true, waiting
     end
     assert(db:query("COMMIT"))
     return waiting

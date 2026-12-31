@@ -83,11 +83,14 @@ class RateTableController extends Controller
     public function import(Request $request, RateTable $rate, RateCsv $csv): \Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
-        $request->validate(['csv' => ['required', 'file', 'max:6144']]);
+        $data = $request->validate([
+            'csv' => ['required', 'file', 'max:6144'],
+            'reason' => ['nullable', 'string', 'max:160', 'not_regex:/[[:cntrl:]]/'],
+        ]);
         if ($request->boolean('schedule')) {
-            $csv->importWindows($rate, $request->file('csv'), $request->user()->id);
+            $csv->importWindows($rate, $request->file('csv'), $request->user()->id, $data['reason'] ?? null);
         } else {
-            $csv->import($rate, $request->file('csv'), $request->user()->id);
+            $csv->import($rate, $request->file('csv'), $request->user()->id, $data['reason'] ?? null);
         }
 
         return redirect()->route('billing.rates.show', $rate);

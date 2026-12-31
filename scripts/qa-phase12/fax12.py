@@ -32,14 +32,14 @@ tx = bind("fax_tx", integer, ptr, ptr, integer)
 rx = bind("fax_rx", integer, ptr, ptr, integer)
 
 
-def pages():
+def pages(count=2):
     result = []
-    for number in (1, 2):
+    for number in range(1, count + 1):
         page = Image.new("1", (1728, 1145), 1)
         draw = ImageDraw.Draw(page)
         draw.text((60, 60), f"Synthetic test page {number}", fill=0)
         for i in range(1, 16):
-            draw.rectangle((60, 100 + 60*i, 60 + 40*i*number, 115 + 60*i), fill=0)
+            draw.rectangle((60, 100 + 60*i, 60 + 40*i*(1+(number-1)%2), 115 + 60*i), fill=0)
         result.append(page)
     return result
 
@@ -48,9 +48,9 @@ def fingerprint(page):
     return page.size, hashlib.sha256(page.convert("1").tobytes()).hexdigest()
 
 
-def run(directory, reverse):
+def run(directory, reverse, page_count=2):
     source, target = directory / "tx.tif", directory / "rx.tif"
-    originals = pages()[::(-1 if reverse else 1)]
+    originals = pages(page_count)[::(-1 if reverse else 1)]
     originals[0].save(source, save_all=True, append_images=originals[1:], compression="group3", dpi=(204, 98))
     endpoints = [init(None, int(i == reverse)) for i in range(2)]
     completed = {}
@@ -67,7 +67,7 @@ def run(directory, reverse):
             watch(state(endpoint), finish, i+1)
         send(state(endpoints[reverse]), bytes(source), -1, -1)
         receive(state(endpoints[1-reverse]), bytes(target), -1)
-        for tick in range(9000):
+        for tick in range(9000 + 2000 * max(0, page_count - 2)):
             for i in range(2):
                 frame = (c.c_int16 * 160)()
                 count = tx(endpoints[i], frame, 160)

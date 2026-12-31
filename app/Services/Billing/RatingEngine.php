@@ -37,7 +37,7 @@ class RatingEngine
         return $this->priceRecord($call, $account, false);
     }
 
-    private function priceRecord(CallRecord $call, BillingAccount $account, bool $allocated): array
+    private function priceRecord(CallRecord $call, BillingAccount $account, bool $allocated, ?array &$binding = null): array
     {
         if (! $call->billable || $account->tenant_id === null || $call->tenant_id !== $account->tenant_id) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency];
@@ -51,6 +51,7 @@ class RatingEngine
         $hold = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('call_uuid', $call->uuid)->where('billing_account_id', $account->id)->value('rate');
         $snapshot = $hold === null ? null : json_decode($hold, true, flags: JSON_THROW_ON_ERROR);
+        $binding = $snapshot;
         if (isset($snapshot['bridge_wait'])) {
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'bridge_wait'];
         }
@@ -73,7 +74,9 @@ class RatingEngine
             return ['billable' => false, 'amount' => '0.000000', 'currency' => $account->currency, 'reason' => 'no_matching_rate'];
         }
         $actual = min($call->billable_seconds, (int) ($quote['maximum_seconds'] ?? $call->billable_seconds));
-        $quote = $this->reconcileSingleLeg($call, $account->currency, $quote, $actual);
+        $quote = isset($quote['included_seconds'])
+            ? $this->price($quote, $actual)
+            : $this->reconcileSingleLeg($call, $account->currency, $quote, $actual);
 
         return [
             'billable' => true,
@@ -286,6 +289,7 @@ class RatingEngine
 
     private function price(array $rate, int $seconds): array
     {
+        $seconds = max(0, $seconds - ($rate['included_seconds'] ?? 0));
         $rate['billable_seconds'] = $this->computeBillableSeconds($seconds, $rate['billing_increment'], $rate['minimum_duration']);
         $rate['amount'] = $this->computeAmount($rate['billable_seconds'], $rate['rate_per_minute'], $rate['connection_fee']);
 
@@ -596,9 +600,19 @@ class RatingEngine
             if ($allocated !== null) {
                 $priced->billable_seconds = $allocated;
             }
-            $charge = $this->priceRecord($priced, $account, $allocated !== null);
+            $charge = $this->priceRecord($priced, $account, $allocated !== null, $binding);
             if (! $charge['billable']) {
                 return 0;
+            }
+            if (isset($binding['included_seconds'])) {
+                if ($allocated !== null || $amountOverride !== null || isset($binding['serial_path'])) {
+                    throw new DomainException('Bundle transfers require explicit review.');
+                }
+                $closed = app(BundlePreview::class)->settle($account->tenant_id, $account->id, $call->uuid,
+                    min($call->billable_seconds, $binding['maximum_seconds']));
+                if (bccomp($closed->overage, $charge['amount'], 6) !== 0) {
+                    throw new DomainException('Bundle overage differs from the reserved tariff.');
+                }
             }
             if ($amountOverride !== null) {
                 if (!CallPricing::fits($amountOverride)) {

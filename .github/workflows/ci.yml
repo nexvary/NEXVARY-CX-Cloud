@@ -185,7 +185,7 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/managed-web-lab/run.sh
 
-      - name: Verify Update 17, RC1, RC2 and four independent restores
+      - name: Verify Update 17, RC1, RC2, RC2.1 and five independent restores
         if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2' || github.ref == 'refs/heads/integration/cx-update-18-rc2.1' || github.ref == 'refs/heads/integration/cx-update-18-rc3') && matrix.php == '8.3'
         env:
           APP_ENV: testing
@@ -199,6 +199,7 @@ jobs:
           git fetch --no-tags --depth=1 origin fb3d3f8a5fc38534b624f48ac56bcae9adb9a920
           git fetch --no-tags --depth=1 origin fb0cc3dcf40239de88f5552aba06482396f53694
           git fetch --no-tags --depth=1 origin 391ff4eb713afaf8e81e75fe2eda58ef9112ddfa
+          git fetch --no-tags --depth=1 origin 36154214cb7b610a5ffb8a0115e711c67833d931
           bash scripts/qa-rc1-upgrade.sh
       - name: RC1 synthetic recording through authorized playback
         if: always() && (github.ref == 'refs/heads/integration/cx-update-18-rc1' || github.ref == 'refs/heads/integration/cx-update-18-rc2' || github.ref == 'refs/heads/integration/cx-update-18-rc2.1' || github.ref == 'refs/heads/integration/cx-update-18-rc3') && matrix.php == '8.3'

@@ -535,3 +535,27 @@ it('finds the last affordable second without changing admission or creating a ho
     expect($engine->affordableSeconds($line, '+9911', 180))->toBe(0);
     $this->assertDatabaseCount('outbound_call_reservations', 0);
 });
+
+it('requires an explicit tenant country and loopback zero tariff for a synthetic emergency policy without dialing', function () {
+    $tenant = Tenant::factory()->create();
+    $table = RateTable::create(['name' => 'Exercise', 'currency' => 'GBP', 'enabled' => true]);
+    $table->rates()->create(['prefix' => '991800000000', 'rate_per_minute' => '0', 'enabled' => true]);
+    $account = BillingAccount::create(['tenant_id' => $tenant->id, 'name' => 'Exercise',
+        'type' => 'prepaid', 'currency' => 'GBP', 'balance' => '0', 'rate_table_id' => $table->id, 'enabled' => true]);
+    $line = Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101', 'enabled' => true,
+        'billing_account_id' => $account->id]);
+    $gateway = Trunk::create(['tenant_id' => $tenant->id, 'name' => 'Isolated', 'sip_host' => '127.0.0.1',
+        'auth_mode' => 'ip_acl', 'enabled' => true]);
+    $admit = function ($country) use ($tenant, $gateway, $line) {
+        $tenant->update(['settings' => ['outbound_policy' => ['maximum_seconds' => 30, 'reserve_spending' => true,
+            'emergency_lab' => ['country' => $country, 'gateway' => $gateway->id, 'countries' => ['GB' => 'zero_tariff']]]]]);
+        return app(OutboundAdmission::class)->admit($tenant->id, (string) Str::uuid(), $tenant->sipDomain(),
+            $line->number, '+991800000000', intent: ['voice', $gateway->id, (string) Str::uuid()]);
+    };
+    expect($admit('US'))->toBe('destination')->and($admit('GB'))->toBe(30);
+    $table->rates()->update(['rate_per_minute' => '0.30']);
+    expect($admit('GB'))->toBe('spending');
+    $this->assertDatabaseCount('outbound_call_reservations', 1);
+    expect(app(BillingBudget::class)->reserved($account))->toBe('0.000000');
+    $this->assertDatabaseCount('billing_ledger_entries', 0);
+});

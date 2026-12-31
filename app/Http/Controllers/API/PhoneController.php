@@ -149,7 +149,7 @@ final class PhoneController
             })->orderByDesc('started_at')->orderByDesc('id')->simplePaginate(50, [
                 'id', 'direction', 'started_at', 'answered_at', 'duration_seconds', 'billable_seconds',
                 'phone_origin', 'phone_recipient', 'phone_private', 'caller_id_number', 'caller_id_name',
-                'destination_number', 'hangup_cause', 'uuid', 'billing_account_id', 'billable', 'rated', 'trunk_id',
+                'destination_number', 'hangup_cause', 'sip_failure', 'uuid', 'billing_account_id', 'billable', 'rated', 'trunk_id',
             ]);
         // Use the CDR leg, never the preview or a fresh route lookup.
         $gateways = \App\Models\Trunk::forTenant($tenant->id)->whereIn('id', $rows->pluck('trunk_id')->filter())
@@ -193,6 +193,10 @@ final class PhoneController
             if ($row->phone_origin === $scope && !$internal && $row->direction === 'outbound'
                 && $row->trunk_id && $gateways->has($row->trunk_id)) {
                 $billing['gateway'] = $gateways->get($row->trunk_id);
+            }
+            if ($status === 'failed' && $out && !$internal && $row->phone_origin === $scope
+                && $row->direction === 'outbound' && $row->sip_failure !== null) {
+                $billing['sipFailure'] = (int) $row->sip_failure;
             }
             $items[] = $billing + ['id' => $row->id, 'outgoing' => $out, 'internal' => $internal,
                 'number' => $number, 'name' => $number && !$out && !$internal ? $row->caller_id_name : null,

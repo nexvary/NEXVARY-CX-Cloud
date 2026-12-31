@@ -52,6 +52,23 @@ final class BundlePreview
         }, 3);
     }
 
+    /** Caller holds the account lock. A grant expiring before insert must roll back. */
+    public function availableFor(BillingAccount $owner, string $digits, int $cap): int
+    {
+        $now = now('UTC')->timestamp;
+        $remaining = $cap;
+        $grants = DB::table('bundle_preview_grants')->where('tenant_id', $owner->tenant_id)
+            ->where('account_id', $owner->id)->where('start_epoch', '<=', $now)->where('end_epoch', '>', $now)
+            ->where('available_seconds', '>', 0)->get(['prefix', 'available_seconds']);
+        foreach ($grants as $grant) {
+            if (str_starts_with($digits, $grant->prefix)) {
+                $remaining -= min($remaining, $grant->available_seconds);
+            }
+        }
+
+        return $cap - $remaining;
+    }
+
     public function reserve(string $tenant, string $account, string $call, string $digits, int $cap): object
     {
         if (!preg_match('/^[0-9]{1,20}$/D', $digits) || $cap < 1 || $cap > 86400) {

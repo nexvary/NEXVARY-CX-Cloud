@@ -112,6 +112,37 @@ it('allocates a subscription across local midnight and refuses a conflicting tim
     $this->travelTo(Carbon::parse('2024-03-01 12:00', 'America/New_York'));
     expect((int) $plan->renew($tenant, $account, '2024-01')->active_seconds)->toBe(43200)
         ->and((int) $plan->renew($tenant, $account, '2024-02')->active_seconds)->toBe(43200);
+    config(['nexvary.subscription_lab' => "$tenant/$account"]);
+    $ledger = app(\App\Services\Billing\BillingLedger::class);
+    $january = $ledger->closeLabSubscription($tenant, $account, '2024-01');
+    $february = $ledger->closeLabSubscription($tenant, $account, '2024-02');
+    expect($january->total)->toBe('0.50')
+        ->and($february->total)->toBe('0.53')
+        ->and($this->ownerAccount->refresh()->balance)->toBe('0.970000');
     $this->company->forceFill(['timezone' => 'UTC'])->saveOrFail();
     expect(fn () => $plan->renew($tenant, $account, '2024-02'))->toThrow(DomainException::class);
+});
+
+it('posts a closed leap month exactly once only for the enrolled lab wallet', function () {
+    [$tenant, $account] = $this->scope;
+    $plans = app(PlanPreview::class);
+    $ledger = app(\App\Services\Billing\BillingLedger::class);
+    $run = fn () => $ledger->closeLabSubscription($tenant, $account, '2024-02');
+    $this->travelTo(Carbon::parse('2024-02-01', 'America/New_York'));
+    $plans->transition($tenant, $account, (string) Str::uuid(), 'create', 'test', '1.45');
+    $plans->transition($tenant, $account, (string) Str::uuid(), 'activate');
+    $this->travelTo(Carbon::parse('2024-03-01', 'America/New_York'));
+    expect($run)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    config(['nexvary.subscription_lab' => "$tenant/$account"]);
+    $bill = $run();
+    expect($run()->id)->toBe($bill->id)
+        ->and($bill->period_to->toDateString())->toBe('2024-02-29')
+        ->and($bill->total)->toBe('1.45')
+        ->and($this->ownerAccount->refresh()->balance)->toBe('0.550000')
+        ->and($this->ownerAccount->ledgerEntries()->where('kind', 'subscription')->count())->toBe(1)
+        ->and($ledger->reconcile($this->ownerAccount)['status'])->toBe('balanced');
+    $this->assertDatabaseCount('billing_invoice_entries', 1);
+    $this->travelTo(Carbon::parse('2024-04-01', 'America/New_York'));
+    expect(fn () => $ledger->closeLabSubscription($tenant, $account, '2024-03'))->toThrow(DomainException::class);
+    $this->assertDatabaseCount('invoices', 1);
 });

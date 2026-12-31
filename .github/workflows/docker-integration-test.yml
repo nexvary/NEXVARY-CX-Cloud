@@ -137,7 +137,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Coalesce push/PR copies of one RC3 SHA without interrupting an active qualification on an older SHA.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ (github.head_ref || github.ref_name) == 'integration/cx-update-18-rc3' && (github.event.pull_request.head.sha || github.sha) || 'latest' }}
   cancel-in-progress: true
 
 jobs:
@@ -903,11 +904,11 @@ jobs:
       - name: Test — Outbound call admission and spending reservations
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
         id: settlement
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           set -o pipefail
           bash scripts/qa-run-outbound-admission-ci.sh 2>&1 | tee >(
-            grep --line-buffered -E '^(PASS (cutoff|gateway SIP|busy CDR|raw consultation|consultation overlapped|delayed suppliers|A→B raw|actual XML)|Cutoff clock us|Starting settlement suite|Checking lab failure|Outbound admission (fixture )?failed|Two-gateway lab failed|A→B acceptance failed|::error::Settlement suite)' \
+            grep --line-buffered -E '^(PASS (bundle|cutoff|gateway SIP|busy CDR|raw consultation|consultation overlapped|delayed suppliers|A→B raw|actual XML)|Cutoff clock us|Starting settlement suite|Checking lab failure|Outbound admission (fixture )?failed|Two-gateway lab failed|A→B acceptance failed|::error::Settlement suite)' \
               > "$RUNNER_TEMP/settlement.txt"
           )
 

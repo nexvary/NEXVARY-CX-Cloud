@@ -15,6 +15,7 @@ final class ScheduleRate extends Command
         {currency : Table currency} {start : Future UTC YYYY-MM-DDTHH:MM}
         {minute : Price per minute} {setup : Connection fee} {increment : Billing step in seconds}
         {minimum : Minimum billed seconds} {--end= : Exclusive UTC YYYY-MM-DDTHH:MM}
+        {--reason= : Change reference for the audit trail}
         {--preview : Compare charges in the first applicable UTC window without saving}
         {--weekday= : ISO day 1 to 7, omitted for every day}
         {--from=00:00 : Inclusive UTC time} {--until=24:00 : Exclusive UTC time}';
@@ -26,6 +27,7 @@ final class ScheduleRate extends Command
         $data = $this->arguments() + $this->options();
         $time = 'regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D';
         $validator = Validator::make($data, [
+            'reason' => ['nullable', 'string', 'max:160', 'not_regex:/[[:cntrl:]]/'],
             'rate' => ['required', 'uuid'],
             'currency' => ['required', 'regex:/^[A-Z]{3}$/D'],
             'start' => ['required', 'date_format:Y-m-d\\TH:i'],
@@ -73,31 +75,50 @@ final class ScheduleRate extends Command
                 'rate_per_minute' => $data['minute'], 'connection_fee' => $data['setup'],
                 'billing_increment' => (int) $data['increment'], 'minimum_duration' => (int) $data['minimum'],
             ];
-            if ($this->option('preview')) {
-                // Include the same weekday next week when today's window already ended.
-                for ($offset = 0; $offset <= 7; $offset++) {
-                    $day = $start->startOfDay()->addDays($offset);
-                    $at = $day->addMinutes($from)->max($start);
-                    if ($at >= $day->addMinutes($until)
-                        || ($data['weekday'] !== null && $day->dayOfWeekIso !== (int) $data['weekday'])
-                        || ($data['end'] !== null && $at >= CarbonImmutable::parse($data['end'], 'UTC'))) {
-                        continue;
-                    }
-                    $this->line('Preview only · '.$data['currency'].' · '.$at->toIso8601String());
-                    $this->table(['Answered seconds', 'Current', 'Proposed', 'Delta'],
-                        $rating->previewChange($rate, $data['currency'], $at, $terms));
-
-                    return self::SUCCESS;
+            // Include the same weekday next week when today's window already ended.
+            for ($offset = 0; $offset <= 7; $offset++) {
+                $day = $start->startOfDay()->addDays($offset);
+                $at = $day->addMinutes($from)->max($start);
+                if ($at >= $day->addMinutes($until)
+                    || ($data['weekday'] !== null && $day->dayOfWeekIso !== (int) $data['weekday'])
+                    || ($data['end'] !== null && $at >= CarbonImmutable::parse($data['end'], 'UTC'))) {
+                    continue;
                 }
+                break;
+            }
+            if ($offset > 7) {
                 $this->error('No applicable time in the proposed interval.');
 
                 return self::FAILURE;
             }
-            DB::table('billing_rate_versions')->insert($terms + [
+            $comparison = $rating->previewChange($rate, $data['currency'], $at, $terms);
+            if ($this->option('preview')) {
+                $this->line('Preview only · '.$data['currency'].' · '.$at->toIso8601String());
+                $this->table(['Answered seconds', 'Current', 'Proposed', 'Delta'], $comparison);
+
+                return self::SUCCESS;
+            }
+            $version = $terms + [
                 'id' => (string) Str::uuid(), 'rate_id' => $rate->id, 'currency' => $data['currency'],
                 'effective_from' => $start, 'effective_until' => $data['end'] ? CarbonImmutable::parse($data['end'], 'UTC') : null,
                 'iso_weekday' => $data['weekday'], 'from_minute' => $from, 'until_minute' => $until,
                 'created_at' => now('UTC'),
+            ];
+            DB::table('billing_rate_versions')->insert($version);
+            // Record the actual console principal, never a user ID supplied by the caller.
+            $snapshot = json_encode($version, JSON_THROW_ON_ERROR);
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'action' => 'billing.rates.schedule',
+                'model_type' => 'billing_rate_versions', 'model_id' => $version['id'],
+                'user_id' => auth()->id(),
+                'new_values' => json_encode([
+                    'table' => $rate->rate_table_id, 'prefix' => $rate->prefix,
+                    'console_uid' => function_exists('posix_geteuid') ? posix_geteuid() : null,
+                    'reason' => $data['reason'] ?: 'scheduled UTC rate',
+                    'first_applicable' => $at->toIso8601String(), 'comparison' => $comparison,
+                    'snapshot' => $snapshot, 'sha256' => hash('sha256', $snapshot),
+                ], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
             ]);
 
             return self::SUCCESS;

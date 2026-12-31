@@ -22,13 +22,8 @@ class ManagedQueueProvisioningService
         $name = "nexvary-q-{$queue->id}@{$domain}";
         // Refuse destructive reconciliation before writing XML when an agent
         // already has an offer or bridge. An unavailable snapshot fails closed.
-        if (!$enabled) {
-            $members = $this->fs->api("callcenter_config queue list members {$name}");
-            $rows = is_string($members) ? preg_split('/\r?\n/', trim($members), -1, PREG_SPLIT_NO_EMPTY) : [];
-            if (array_pop($rows) !== '+OK' || count($rows) > 1
-                || ($rows && !in_array('state', explode('|', $rows[0]), true))) {
-                throw new \RuntimeException('Cannot unload a busy or unverified queue.');
-            }
+        if (!$enabled && !$this->idle($name)) {
+            throw new \RuntimeException('Cannot unload a busy or unverified queue.');
         }
         $definitions = [];
         if ($enabled) {
@@ -128,6 +123,18 @@ class ManagedQueueProvisioningService
         }
     }
 
+    private function idle(string $name): bool
+    {
+        $members = $this->fs->api("callcenter_config queue list members {$name}");
+        if (!is_string($members) || strlen($members) > 2097152) {
+            return false;
+        }
+        $rows = preg_split('/\r?\n/', trim($members), -1, PREG_SPLIT_NO_EMPTY);
+
+        return array_pop($rows) === '+OK' && (!$rows || (count($rows) === 1
+            && !array_diff(['uuid', 'state'], explode('|', $rows[0]))));
+    }
+
     private function syncSwitch(string $queue, string $queueId, array $files): bool
     {
         if (!in_array(trim((string) $this->fs->api('reloadxml')), ['+OK', '+OK [Success]'], true)) {
@@ -169,7 +176,12 @@ class ManagedQueueProvisioningService
             }
         }
 
-        foreach (array_keys(array_diff_key($previous, $expectedTiers)) as $agent) {
+        // Recheck under the configuration lock. An offer may have started since preflight.
+        $removed = array_diff_key($previous, $expectedTiers);
+        if ((!$enabled || $removed) && !$this->idle($queue)) {
+            return false;
+        }
+        foreach (array_keys($removed) as $agent) {
             if (!$this->command("tier del {$queue} {$agent}") || !$this->command("agent set status {$agent} 'Logged Out'")) {
                 return false;
             }

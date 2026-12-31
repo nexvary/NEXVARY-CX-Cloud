@@ -255,6 +255,7 @@ class FreeSwitchCdrController extends Controller
             'duration_seconds' => $duration,
             'billable_seconds' => $billsec,
             'billable' => $billsec > 0,
+            'sip_failure' => $direction === 'outbound' && !$answer ? $this->sipFailure($vars) : null,
             'hangup_cause' => Str::substr((string) $vars->hangup_cause, 0, 50) ?: null,
             'extension_id' => $extension?->id,
             'billing_account_id' => $account,
@@ -381,6 +382,10 @@ class FreeSwitchCdrController extends Controller
                     $serial = $linked ?? false;
                     $bridgePending = $linked === null && $bridgePending;
                 }
+                if ($heldAccount !== null && !$bridgePending && !$serial && $saved->billable_seconds === 0
+                    && isset($heldRate['included_seconds'])) {
+                    app(\App\Services\Billing\BundlePreview::class)->settle($tenant->id, $heldAccount, $record['uuid'], 0);
+                }
                 if ($heldAccount !== null && isset($heldRate['route_options'])) {
                     $rating->settleReservation($tenant->id, $heldAccount, $record['uuid']);
                 } elseif ($heldAccount !== null && ! $bridgePending && ($serial || $saved->billable_seconds > 0)) {
@@ -408,6 +413,24 @@ class FreeSwitchCdrController extends Controller
         }
 
         return response('', 200);
+    }
+
+    // Diagnostics only. Never use a peer phrase or an unconfirmed SIP code for rating.
+    private function sipFailure(\SimpleXMLElement $vars): ?int
+    {
+        $codes = [];
+        foreach (['sip_term_status' => '', 'proto_specific_hangup_cause' => 'sip:'] as $field => $prefix) {
+            if (!isset($vars->{$field})) {
+                continue;
+            }
+            if (count($vars->{$field}) !== 1
+                || !preg_match('/^'.$prefix.'([456][0-9]{2})$/D', rawurldecode((string) $vars->{$field}), $match)) {
+                return null;
+            }
+            $codes[(int) $match[1]] = true;
+        }
+
+        return count($codes) === 1 ? array_key_first($codes) : null;
     }
 
     private function tenant(string $domain, string $tenantId): ?Tenant

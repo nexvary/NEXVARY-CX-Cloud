@@ -107,7 +107,7 @@ if [[ "$curl_was_loaded" != true ]]; then fs 'load mod_curl' >/dev/null; fi
 if [[ "$cdr_was_loaded" == true ]]; then fs 'reload mod_xml_cdr' >/dev/null; else fs 'load mod_xml_cdr' >/dev/null; fi
 [[ $(fs 'module_exists mod_curl') == true && $(fs 'module_exists mod_xml_cdr') == true ]]
 "${compose[@]}" exec -d -T -e APP_CONFIG_CACHE -e NEXVARY_CDR_SECRET -e NEXVARY_OUTBOUND_ADMISSION_SECRET \
-    -e NEXVARY_OUTBOUND_ADMISSION_URL -e PHP_CLI_SERVER_WORKERS=4 app \
+    -e NEXVARY_OUTBOUND_ADMISSION_URL -e PHP_CLI_SERVER_WORKERS=4 -e CX_BUNDLE_LAB=synthetic-loopback app \
     sh -c 'echo "$$" > "$1/server.pid"; exec php -S "0.0.0.0:$2" -t public public/index.php' sh "$stage" "$backend_port"
 export QA_CDR_INTERRUPTION_DIR="$private"
 python3 scripts/qa-outbound-callback-proxy.py "$app_ip" "$backend_port" "$ssl_port" "$private/ca.pem" "$private/key.pem" "$private" &
@@ -121,11 +121,12 @@ done
 [[ "$status" == 401 ]]
 # Independent disposable accounts. Preserve every failed exit status in CI.
 failed=0
-for suite in admission cutoff transfer; do
+for suite in admission cutoff transfer bundle; do
     echo "Starting settlement suite $suite"
     case $suite in
         admission) args=(scripts/qa-live-outbound-admission.sh) ;;
         cutoff) args=(scripts/qa-live-outbound-admission.sh prepare-cutoff) ;;
+        bundle) args=(scripts/qa-live-outbound-admission.sh prepare-bundle) ;;
         transfer) args=(scripts/qa-live-two-gateway-transfer.sh) ;;
     esac
     if ! bash "${args[@]}"; then

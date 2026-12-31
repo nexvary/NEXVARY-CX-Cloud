@@ -97,10 +97,34 @@ internal fun BalanceAlert(account: MobileBillingAccount) {
     if (failed) Text(stringResource(R.string.balance_denied))
 }
 
+// A personal net-balance threshold may fire without a server cash-balance event.
+// A rejected or lost request must never fall through to personal delivery.
+internal suspend fun deliverVerifiedBalance(
+    api: BalanceDeliveryApi, id: String, eligible: () -> Boolean,
+    recheck: suspend () -> Boolean, post: (String?) -> Boolean,
+) {
+    if (!eligible()) return
+    val lease = api.claim(id).lease
+    if (!eligible()) return
+    val offer = lease?.let {
+        check(java.util.UUID.fromString(it).toString() == it)
+        api.receive(id, it).also { receipt ->
+            check(receipt.kind == "low_balance" && java.util.UUID.fromString(receipt.event).toString() == receipt.event)
+        }
+    }
+    if (!eligible() || !recheck() || !eligible()) return
+    val delivered = post(offer?.event)
+    if (lease != null && eligible()) {
+        val receipt = AlertResult(if (delivered) "acknowledged" else "failed")
+        check(api.result(id, lease, receipt) == receipt)
+    }
+}
+
 @AndroidEntryPoint
 class BalanceJob : JobService() {
     @Inject lateinit var credentials: CredentialRepository
     @Inject lateinit var api: BillingApiService
+    @Inject lateinit var delivery: BalanceDeliveryApi
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -128,7 +152,17 @@ class BalanceJob : JobService() {
                 }
                 // Keep the episode across process restarts and notification dismissal.
                 // A new subscription always receives a fresh random generation.
-                notifyLowBalanceOnce(generation, ::eligible)
+                deliverVerifiedBalance(delivery, id, ::eligible, {
+                    lowBalance(api.account(id), id, config.getString("currency").orEmpty(),
+                        config.getString("threshold").orEmpty())
+                }) { event ->
+                    val already = alerts.getString(EPISODE, null) == generation ||
+                        (event != null && alerts.getString("event", null) == event)
+                    val sent = already || notifyLowBalanceOnce(generation, ::eligible)
+                    if (sent && event != null) alerts.edit().putString("event", event)
+                        .putString(EPISODE, generation).apply()
+                    sent
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {

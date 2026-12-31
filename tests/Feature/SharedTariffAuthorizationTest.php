@@ -191,3 +191,35 @@ it('restores retired CSVs only into disabled drafts and refuses damaged or forei
     $this->post($url)->assertStatus(409);
     expect(RateTable::where('name', 'like', 'Restored %')->count())->toBe(1);
 });
+
+it('recovers each retired price edition with its actor, effective date, reason and original digest', function () {
+    $this->actingAs($this->owner);
+    $history = [];
+    foreach (['0.12', '0.15', '0.10'] as $i => $minute) {
+        $this->travel(1)->days();
+        $table = RateTable::create(['name' => 'Revision', 'currency' => 'GBP', 'enabled' => false]);
+        $source = \App\Services\Billing\RateCsv::HEADER."\r\nGBP,44,London,{$minute},0,6,30,1\r\n";
+        $this->post(route('billing.rates.import', $table), [
+            'csv' => \Illuminate\Http\UploadedFile::fake()->createWithContent('rates.csv', $source),
+            'reason' => "Period $i",
+        ])->assertSessionHasNoErrors();
+        $this->patch(route('billing.rates.update', $table), [
+            'name' => 'Revision', 'currency' => 'GBP', 'enabled' => true,
+        ])->assertSessionHasNoErrors();
+        $history[$table->id] = [$source, $minute, now()->toDateTimeString(), "Period $i"];
+        $this->delete(route('billing.rates.destroy', $table))->assertRedirect();
+    }
+    foreach ($history as $id => [$source, $minute, $date, $reason]) {
+        $record = \Illuminate\Support\Facades\DB::table('tariff_archives')->where('rate_table_id', $id)->sole();
+        $event = \Illuminate\Support\Facades\DB::table('audit_logs')->where('action', 'billing.rates.import')
+            ->where('user_id', $this->owner->id)->where('new_values->table', $id)->sole();
+        expect(json_decode($event->new_values, true)['reason'])->toBe($reason)
+            ->and($record->actor_id)->toBe($this->owner->id)
+            ->and($record->first_enabled_at)->toBe($date)
+            ->and($record->sha256)->toBe(hash('sha256', $source));
+        $draft = app(\App\Services\Billing\RateCsv::class)->restore($record->id, $this->owner->id);
+        expect($draft->enabled)->toBeFalse()
+            ->and(bccomp($draft->rates()->sole()->rate_per_minute, $minute, 6))->toBe(0);
+        $this->get(route('billing.rates.archive', $record->id))->assertContent($source);
+    }
+});

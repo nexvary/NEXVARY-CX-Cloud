@@ -78,11 +78,24 @@ final class InvoiceMail
         $rows = ['Invoice' => $bill->invoice_number, 'Start' => $bill->period_from->toDateString(),
             'End' => $bill->period_to->toDateString(), 'Due' => $bill->due_date, 'Currency' => $bill->currency,
             'Subtotal' => $bill->subtotal, 'Tax' => $bill->tax, 'Total' => $bill->total];
-        $html = '<h1>NEXVARY CX Cloud</h1>';
+        // Dompdf has no Arabic shaping. Only the fixed labels are in FriBidi visual order.
+        // Invoice identifiers and numbers remain escaped, left-to-right text.
+        $arabic = [
+            'Invoice' => 'ﺓﺭﻮﺗﺎﻔﻟﺍ', // الفاتورة
+            'Start' => 'ﺔﻳﺍﺪﺒﻟﺍ', // البداية
+            'End' => 'ﺔﻳﺎﻬﻨﻟﺍ', // النهاية
+            'Due' => 'ﻕﺎﻘﺤﺘﺳﻻﺍ', // الاستحقاق
+            'Currency' => 'ﺔﻠﻤﻌﻟﺍ', // العملة
+            'Subtotal' => 'ﺔﺒﻳﺮﻀﻟﺍ ﻞﺒﻗ', // قبل الضريبة
+            'Tax' => 'ﺔﺒﻳﺮﻀﻟﺍ', // الضريبة
+            'Total' => 'ﻲﻟﺎﻤﺟﻹﺍ', // الإجمالي
+        ];
+        $html = '<h1>NEXVARY CX Cloud</h1><table style="width:100%">';
         foreach ($rows as $label => $value) {
-            $html .= '<p>'.$label.' '.e($value).'</p>';
+            $html .= '<tr><td>'.$label.'</td><td>'.e($value).'</td>'
+                .'<td style="text-align:right;font-family:DejaVu Sans">'.$arabic[$label].'</td></tr>';
         }
-        $pdf->loadHtml($html);
+        $pdf->loadHtml($html.'</table>', 'UTF-8');
         $pdf->render();
         return $pdf->output(['compress' => 0]);
     }

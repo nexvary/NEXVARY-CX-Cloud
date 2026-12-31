@@ -34,10 +34,21 @@ rc2=$(sql "$DB_DATABASE" "SELECT count(*) FROM migrations")
 backup rc2
 recover rc2 cx18rc2_test
 [[ $(sql cx18rc2_test "SELECT count(*) FROM migrations") == "$rc2" ]]
+mkdir "$lab/rc21-source"
+git archive 36154214cb7b610a5ffb8a0115e711c67833d931 database/migrations | tar -xf - -C "$lab/rc21-source"
+php artisan migrate --force --realpath --path="$lab/rc21-source/database/migrations"
+rc21=$(sql "$DB_DATABASE" "SELECT count(*) FROM migrations")
+((rc21 > rc2))
+backup rc21
+recover rc21 cx18rc21_test
+[[ $(sql cx18rc21_test "SELECT count(*) FROM migrations") == "$rc21" ]]
+[[ $(sql cx18rc21_test "SELECT to_regclass('public.invoice_credit_notes') IS NOT NULL") == t ]]
 php artisan migrate --force
+first=$(sql "$DB_DATABASE" 'SELECT count(DISTINCT migration) FROM migrations')
 php artisan migrate --force
 new=$(sql "$DB_DATABASE" 'SELECT count(*) FROM migrations')
-((new > rc1))
+((new > rc21 && new == first))
+[[ $(sql "$DB_DATABASE" "SELECT count(*) FROM information_schema.columns WHERE table_name='call_records' AND column_name='sip_failure'") == 1 ]]
 sql "$DB_DATABASE" "INSERT INTO tariff_archives(id,rate_table_id,actor_id,currency,sha256,source_csv,imported_at)
 VALUES(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'GBP',encode(sha256('fixture'::bytea),'hex'),'fixture',now())"
 backup after
@@ -57,4 +68,4 @@ expected=$(sql "$DB_DATABASE" "$query")
 [[ $(sql cx18recover_test 'SELECT count(*) FROM migrations') == "$new" ]]
 [[ $(sql cx18recover_test "SELECT count(*) FROM information_schema.columns WHERE table_name='billing_ledger_entries' AND column_name='refund_of'") == 1 ]]
 [[ $(sql cx18recover_test "SELECT to_regclass('public.invoice_credit_notes') IS NOT NULL") == t ]]
-echo "Verified schema upgrade $old -> $rc1 -> $rc2 -> $new, repeat migration, blocked destructive rollback and four independent restores."
+echo "Verified schema upgrade $old -> $rc1 -> $rc2 -> $rc21 -> $new, repeat migration, blocked destructive rollback and five independent restores."

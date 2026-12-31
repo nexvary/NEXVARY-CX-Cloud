@@ -49,6 +49,35 @@ class Update18Test {
         assertTrue(refused.exceptionOrNull() is SecurityException)
     }
 
+    @Test fun onlyTheStillAuthorizedReceiverPostsAndAcknowledges() = runTest {
+        for (revoked in listOf(true, false)) {
+            val key = java.util.UUID.randomUUID().toString()
+            var allowed = true
+            var posted = 0
+            var acknowledgements = 0
+            val endpoint = object : BalanceDeliveryApi {
+                override suspend fun claim(id: String) = AlertClaim(key)
+                override suspend fun receive(id: String, lease: String): AlertOffer {
+                    assertEquals(key, lease)
+                    allowed = !revoked
+                    return AlertOffer(key, "low_balance")
+                }
+                override suspend fun result(id: String, lease: String, result: AlertResult): AlertResult {
+                    assertEquals("acknowledged", result.state)
+                    acknowledgements++
+                    return result
+                }
+            }
+            deliverVerifiedBalance(endpoint, "account", { allowed }, { true }) {
+                assertEquals(key, it)
+                posted++
+                true
+            }
+            assertEquals(if (revoked) 0 else 1, posted)
+            assertEquals(posted, acknowledgements)
+        }
+    }
+
     @Test fun delayedPostingAndGatewayReplaceOnePendingRow() {
         val pending = PhoneCall("cdr", outgoing = true, internal = false, status = "answered", time = 1L,
             duration = 31, talk = 31, settlement = "pending")

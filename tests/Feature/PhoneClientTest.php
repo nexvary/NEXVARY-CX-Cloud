@@ -691,20 +691,20 @@ it('reviews a private call through reservation, replayed CDR and one draft invoi
         ->and(DB::table('billing_ledger_entries')->where('call_uuid', $uuid)->sole()->amount)->toBe('-0.600000');
 });
 
-it('retains a sanitized provider 502 in call history without charging the caller', function () use ($phoneJourney) {
+it('retains a sanitized provider status in call history without charging the caller', function (int $code) use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret] = $phoneJourney->call($this);
     $admit($uuid)->assertOk();
     $failed = str_replace(['NORMAL_CLEARING', '</variables>'], ['NETWORK_OUT_OF_ORDER',
-        '<bridge_epoch>0</bridge_epoch><proto_specific_hangup_cause>sip:502</proto_specific_hangup_cause>'
-        .'<sip_term_status>502</sip_term_status><sip_term_phrase>private.example.test</sip_term_phrase></variables>'], $xml);
+        "<bridge_epoch>0</bridge_epoch><proto_specific_hangup_cause>sip:$code</proto_specific_hangup_cause>"
+        ."<sip_term_status>$code</sip_term_status><sip_term_phrase>private.example.test</sip_term_phrase></variables>"], $xml);
     $this->call('POST', '/webhooks/freeswitch/cdr', server: [
         'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
     ], content: $failed)->assertOk();
-    $this->getJson("$this->url/calls")->assertOk()->assertJsonFragment(['cause' => 'NETWORK_OUT_OF_ORDER'])
+    $this->getJson("$this->url/calls")->assertOk()->assertJsonFragment(['cause' => 'NETWORK_OUT_OF_ORDER', 'sipFailure' => $code])
         ->assertDontSee('private.example.test')->assertDontSee($account->id);
     expect(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
     $this->assertDatabaseCount('call_charges', 0);
-});
+})->with([403, 404, 408, 480, 486, 488, 500, 502, 503, 504, 603]);
 
 it('reconciles six reviewed calls against the ledger, phone and one 13-cent draft', function () use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);
@@ -801,3 +801,38 @@ it('carries a held minute across Cairo midnight once and settles at the original
     $admit((string) Str::uuid())->assertForbidden();
     expect($budget->reserved($account))->toBe('0.750000');
 });
+
+it('reserves one included minute and releases it after failure before charging only excess once', function (int $step, string $balance) use ($phoneJourney) {
+    [$account, $table, $admit, $uuid, $xml, $secret, $tenant] = $phoneJourney->call($this);
+    $table->rates()->update(['billing_increment' => $step]);
+    config(['nexvary.bundle_lab' => "$tenant/$account->id"]);
+    $grant = (string) Str::uuid();
+    app(\App\Services\Billing\BundlePreview::class)->grant($tenant, $account->id, $grant, '2010',
+        1, now()->timestamp - 2, now()->timestamp + 600, 1);
+    $free = fn () => DB::table('bundle_preview_grants')->where('id', $grant)->value('available_seconds');
+    $send = fn ($body) => $this->call('POST', '/webhooks/freeswitch/cdr', server: [
+        'PHP_AUTH_USER' => 'nexvary', 'PHP_AUTH_PW' => $secret, 'CONTENT_TYPE' => 'application/xml',
+    ], content: $body)->assertOk();
+    $fail = (string) Str::uuid();
+    $admit($fail)->assertOk();
+    expect($free())->toBe(0);
+    $send(str_replace([$uuid, 'NORMAL_CLEARING'], [$fail, 'USER_BUSY'], $xml));
+    expect($free())->toBe(60);
+    $admit($uuid)->assertOk();
+    expect($free())->toBe(0);
+    $body = str_replace('<billsec>60', '<billsec>40', $xml);
+    $send($body);
+    $send($body);
+    expect($free())->toBe(20)->and($account->refresh()->balance)->toBe('0.600000');
+    $next = (string) Str::uuid();
+    $admit($next)->assertOk();
+    $send(str_replace($uuid, $next, $xml));
+    expect($free())->toBe(0)->and($account->refresh()->balance)->toBe($balance)
+        ->and($account->ledgerEntries()->where('kind', 'call_debit')->where('amount', '<', 0)->count())->toBe(1)
+        ->and(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
+    $day = now()->toDateString();
+    $drafts = app(\App\Services\Billing\InvoiceDrafts::class);
+    $draft = $drafts->create($tenant, ['account_id' => $account->id, 'period_from' => $day, 'period_to' => $day]);
+    $bill = $drafts->issue($tenant, $draft->id, now()->addWeek()->toDateString());
+    expect($bill->total)->toBe(bcsub('0.60', $balance, 2));
+})->with([[1, '0.200000'], [60, '0.000000']]);

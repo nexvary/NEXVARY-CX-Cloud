@@ -5,7 +5,9 @@ namespace App\Services\PBX;
 use App\Models\BillingAccount;
 use App\Models\Extension;
 use App\Models\Tenant;
+use App\Models\Trunk;
 use App\Services\Billing\BillingBudget;
+use App\Services\Billing\BundlePreview;
 use App\Services\Billing\RatingEngine;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +69,24 @@ class OutboundAdmission
                 return 'unavailable';
             }
 
+            // Never map a real emergency number or waive a non-zero charge. This
+            // isolated exercise requires an explicit zero-price route and loopback.
+            $exercise = app()->environment('testing', 'ci') && ltrim($destination, '+') === '991800000000'
+                && isset($policy['emergency_lab']);
+            if ($exercise) {
+                $profile = $policy['emergency_lab'];
+                $country = $profile['country'] ?? '';
+                $gateway = $intent[1] ?? null;
+                if (!is_string($country) || !preg_match('/^[A-Z]{2}$/D', $country)
+                    || ($profile['countries'][$country] ?? null) !== 'zero_tariff'
+                    || !($policy['reserve_spending'] ?? false) || ($intent[0] ?? null) !== 'voice'
+                    || !Uuid::isValid((string) $gateway) || ($profile['gateway'] ?? null) !== $gateway
+                    || !Trunk::forTenant($tenantId)->whereKey($gateway)->where('enabled', true)
+                        ->where('sip_host', '127.0.0.1')->exists()) {
+                    return $this->recordPolicyDenial($tenantId, $uuid, 'destination');
+                }
+            }
+
             // A UUID retry can reuse its original hold only for the same policy,
             // line funding source and switch intent. Keep caller identity out of storage.
             $binding = hash_hmac('sha256', json_encode([
@@ -122,8 +142,24 @@ class OutboundAdmission
                     } else {
                         $rate = $this->rating->quote($account, $destination, $seconds, extensionId: $extension->id,
                             gatewayId: ($intent[0] ?? null) === 'voice' ? ($intent[1] ?? null) : null);
+                        if ($rate && app()->environment('testing', 'local', 'ci') && $account->type === 'prepaid'
+                            && (config('nexvary.bundle_lab') === $tenantId.'/'.$account->id
+                                || (app()->environment('ci') && config('nexvary.bundle_lab') === 'synthetic-loopback'
+                                    && $tenant->slug === 'ci-tenant-a' && preg_match('/^Synthetic admission [0-9a-f]{12}$/D', $account->name)))
+                            && ($intent[0] ?? null) === 'voice' && !isset($rate['gateway_window_id'])
+                            && bccomp($rate['connection_fee'], '0', 6) === 0) {
+                            $included = app(BundlePreview::class)->availableFor($account, ltrim($destination, '+'), $seconds);
+                            if ($included > 0) {
+                                $rate['included_seconds'] = $included;
+                                $rate['fit_balance'] = true;
+                            }
+                        }
                         $quote = $rate ? $this->rating->fundedQuote($account, $extension, $rate, $seconds) : null;
                     }
+                }
+                if ($exercise && (!$quote || $quote['prefix'] !== $digits || isset($quote['included_seconds'])
+                    || bccomp($quote['rate_per_minute'], '0', 6) !== 0 || bccomp($quote['connection_fee'], '0', 6) !== 0)) {
+                    return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
                 }
                 if ($quote === null || !$this->budget->funded($account, $quote['amount'], $extension)) {
                     return $this->recordPolicyDenial($tenantId, $uuid, 'spending');
@@ -134,6 +170,14 @@ class OutboundAdmission
             // A CDR may precede a timed-out or retried admission request.
             if (DB::table('call_records')->where('tenant_id', $tenantId)->where('uuid', $uuid)->exists()) {
                 return 'duplicate';
+            }
+            if (isset($quote['included_seconds'])) {
+                $bundle = app(BundlePreview::class)->reserve($tenantId, $account->id, $uuid, ltrim($destination, '+'), $seconds);
+                $terms = json_decode($bundle->rate, true, flags: JSON_THROW_ON_ERROR);
+                if ($bundle->held_seconds !== $quote['included_seconds'] || $terms['id'] !== $quote['id']
+                    || ($terms['rate_version_id'] ?? null) !== ($quote['rate_version_id'] ?? null)) {
+                    throw new \DomainException('Bundle allocation changed during admission.');
+                }
             }
             if ($quote !== null && ($intent[0] ?? null) === 'voice' && isset($intent[1])) {
                 $quote['gateway_id'] = $intent[1];
@@ -174,6 +218,9 @@ class OutboundAdmission
             return 'spending';
         }
         $snapshot = json_decode((string) $existing->rate, true, flags: JSON_THROW_ON_ERROR);
+        if (isset($snapshot['included_seconds'])) {
+            return 'duplicate';
+        }
         $routes = $snapshot['admission_routes'] ?? null;
         if (!is_array($routes)) {
             return 'duplicate';

@@ -10,6 +10,8 @@ return [
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'fusionpbx_preconfigured_setup' => env('NEXVARY_FUSIONPBX_PRECONFIGURED_SETUP', false),
     'engineering_mfa_lease' => env('NEXVARY_ENGINEERING_MFA_LEASE', false),
+    'bundle_lab' => env('CX_BUNDLE_LAB'),
+    'subscription_lab' => env('CX_SUBSCRIPTION_LAB'),
     'invoice_lab_port' => env('CX_INVOICE_LAB_PORT'),
     'smtp_admin_hosts' => env('NEXVARY_SMTP_ADMIN_HOSTS', ''),
     'version' => env('NEXVARY_VERSION', '1.0.0'),

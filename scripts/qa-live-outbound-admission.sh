@@ -94,6 +94,28 @@ race_decided() {
     [[ -f "$test_dir/answered-5672" && -f "$test_dir/denied-5670" ]]
 }
 
+if [[ ${1:-} == prepare-bundle ]]; then
+    stage=bundle
+    peer 5610 9700 1 scripts/qa-live-outbound-admission.xml
+    uas=${pids[-1]}
+    call a 201000000000 5670 9716 bridge
+    one=$call_pid
+    call a 201000000000 5672 9720 bridge
+    two=$call_pid
+    wait_for race_decided
+    winner=5670
+    if [[ -f "$test_dir/answered-5672" ]]; then winner=5672; fi
+    wait_for find_caller "$winner"
+    fixture bundle-held "$caller"
+    fixture spending-denials 1
+    verify_media "$caller" "$gateway" 'Included minute and funded excess'
+    wait "$one"
+    wait "$two"
+    finish_gateway_peer "$uas" 1
+    wait_for fixture bundle-final 1 "$caller"
+    exit
+fi
+
 if [[ ${1:-} == prepare-cutoff ]]; then
     stage=cutoff
     # Use a real 180 and delay the final answer by three seconds.
