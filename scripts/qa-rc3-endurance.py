@@ -49,6 +49,8 @@ def sample(pg, database):
 
 
 def verify(rows, final):
+    if not rows:
+        raise ValueError('no observations')
     first = last = rows[0]
     for i, row in enumerate(rows):
         dt = row['mono'] - last['mono']
@@ -58,8 +60,10 @@ def verify(rows, final):
             raise ValueError(f'gap, restart or financial exception at sample {i}')
         if final:
             import math
-            if any(type(row[k]) not in (int,float) or not math.isfinite(row[k]) or row[k]<0 for k in PROBES):
+            if any(type(row.get(k)) not in (int,float) or not math.isfinite(row[k]) or row[k]<0 for k in PROBES):
                 raise ValueError('invalid probe counters')
+            if any(row[k] < last[k] for k in PROBES[5:]):
+                raise ValueError('workload counter reset')
             if row['dropped_events'] or row['recording_errors']:
                 raise ValueError('integrity exception')
         last = row

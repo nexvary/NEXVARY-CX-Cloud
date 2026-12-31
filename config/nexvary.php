@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'recording_lab' => ['user' => env('CX_MINIO_LAB_USER'), 'password' => env('CX_MINIO_LAB_PASSWORD')],
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
     'phone_tenant' => env('NEXVARY_PHONE_TENANT_ID'),
