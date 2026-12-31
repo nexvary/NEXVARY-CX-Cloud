@@ -19,10 +19,47 @@ await_bridge() {
     [[ $reason == answered ]]
 }
 
+identify_consultation() {
+    local expected=$1 root=$2 candidate listing found=''
+    local -a ids
+    listing=$(fs 'show channels as json') || return 1
+    mapfile -t ids < <(jq -r '.rows[]? | select(.direction == "inbound") | .uuid' <<<"$listing")
+    for candidate in "${ids[@]}"; do
+        [[ "$candidate" =~ ^[a-f0-9-]{36}$ && "$candidate" != "$root" ]] || continue
+        [[ $(fs "uuid_getvar $candidate sip_call_id") == "$expected" ]] || continue
+        [[ -z "$found" ]] || return 1
+        found=$candidate
+    done
+    [[ -n "$found" ]] || return 1
+    consult=$found
+}
+
+# The two BYEs are sent independently. A finished UAC does not imply the
+# gateway has received its BYE. Do not soft-stop the gateway before that.
+gateway_dialogs_complete() {
+    local trace=$1 count=$2
+    [[ -s "$trace" ]] && awk -v expected="$count" '
+        /^INVITE / { invites++ }
+        /^ACK / { acks++ }
+        /^BYE / { byes++ }
+        END { exit !(invites == expected && acks == expected && byes == expected) }
+    ' "$trace"
+}
+
 # SIPp counts an auto-answered OPTIONS against -m. Keep the selected gateway
 # available until the caller and CDR both finish, then drain the last dialog.
 finish_gateway_peer() {
     local pid=$1 count=$2 trace="$test_dir/peer-5610.messages"
+    local attempt
+    for attempt in {1..35}; do
+        if gateway_dialogs_complete "$trace" "$count"; then break; fi
+        kill -0 "$pid" 2>/dev/null || break
+        sleep .2
+    done
+    if ! gateway_dialogs_complete "$trace" "$count"; then
+        echo "Incomplete or duplicate gateway dialog before drain (expected $count)" >&2
+        return 1
+    fi
     if [[ -n ${QA_SIP_FS_CONTAINER:-} ]]; then
         # shellcheck disable=SC2016
         "${client[@]}" sh -ec '
@@ -35,9 +72,7 @@ finish_gateway_peer() {
         kill -USR1 "$pid"
     fi
     wait "$pid" || return 1
-    [[ $(grep -c '^INVITE ' "$trace") == "$count" &&
-       $(grep -c '^ACK ' "$trace") == "$count" &&
-       $(grep -c '^BYE ' "$trace") == "$count" ]]
+    gateway_dialogs_complete "$trace" "$count"
 }
 
 peer() {

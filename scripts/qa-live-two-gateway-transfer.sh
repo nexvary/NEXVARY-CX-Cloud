@@ -87,7 +87,7 @@ find_caller() {
         if [[ $(fs "uuid_getvar $channel sip_call_id") == "$wanted" ]]; then
             caller=$channel
             gateway=$(fs "uuid_getvar $caller bridge_uuid")
-            [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]]
+            [[ "$gateway" =~ ^[a-f0-9-]{36}$ ]] || return 1
             return 0
         fi
     done
@@ -130,11 +130,9 @@ consult_pid=$!
 pids+=("$consult_pid")
 wait_for grep -q '^SIP/2.0 180' "$test_dir/peer-5612.messages"
 consult=''
-mapfile -t candidates < <(fs 'show channels as json' | jq -r '.rows[]? | select(.direction == "inbound") | .uuid')
-for candidate in "${candidates[@]}"; do
-    if [[ $(fs "uuid_getvar $candidate sip_call_id") == "$consult_id" ]]; then consult=$candidate; break; fi
-done
-[[ "$consult" =~ ^[a-f0-9-]{36}$ && "$consult" != "$caller" ]]
+# The peer sees 180 on the wire before the switch channel listing necessarily
+# exposes this inbound Call-ID. Retry only observation, never the INVITE.
+wait_for identify_consultation "$consult_id" "$caller"
 channels+=("$consult")
 [[ $(run_app_fixture scripts/qa-live-transfer.php attended "$caller" "$consult") == false ]]
 [[ $(fs "uuid_getvar $caller bridge_uuid") == "$gateway_a_uuid" ]]
