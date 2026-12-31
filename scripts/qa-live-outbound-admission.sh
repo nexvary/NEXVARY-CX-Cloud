@@ -242,18 +242,15 @@ for policy in unsupported unauthorized conflict; do
 done
 fixture approved
 stage=provider-rejection
-sed 's/486 Busy Here/403 Forbidden/' scripts/qa-ring-reject-endpoint.xml > "$test_dir/refusal.xml"
-peer 5612 9704 1 "$test_dir/refusal.xml"
-refused_peer=${pids[-1]}
+# Keep one UAS bound for the provider refusal and every failure case.
+# Rebinding between 403 and 404 can leave Sofia probing an absent peer.
+peer 5612 9704 0 scripts/qa-live-outbound-admission.failures.xml
+refusal=${pids[-1]}
 call a 201000000001 5684 9744 403 private
-wait "$refused_peer"
+wait_for grep -q '^SIP/2.0 403 ' "$test_dir/peer-5612.messages"
 wait_for fixture rejected
 grep -qi '^Privacy: id' "$test_dir/peer-5612.messages"
 echo 'Provider refusal settled without a debit.'
-# Keep the UAS bound across all failures. Sofia OPTIONS must not consume
-# the one INVITE limit or make the next gateway temporarily unavailable.
-peer 5612 9704 0 scripts/qa-live-outbound-admission.failures.xml
-refusal=${pids[-1]}
 count=1
 for code in 404 488 480 486 500 502 503 504 408 603; do
     stage="failure-$code"
@@ -267,17 +264,20 @@ done
 stage=finish-matrix
 # Let SIPp finish its last ACK/timewait. Soft-stop during that timer
 # can leave the Ubuntu SIPp process waiting indefinitely.
-test 10 -eq "$(grep -c '^ACK ' "$test_dir/peer-5612.messages")"
+matrix_acknowledged() {
+    [[ $(grep -c '^ACK ' "$test_dir/peer-5612.messages") == 11 ]]
+}
+wait_for matrix_acknowledged
 sleep .5
 kill -USR1 "$refusal"
 if ! timeout 12 tail --pid="$refusal" -f /dev/null; then
     kill -KILL "$refusal" 2>/dev/null || true
-    echo "Failure UAS did not finish ten dialogs" >&2
+    echo "Failure UAS did not finish eleven dialogs" >&2
     exit 1
 fi
 wait "$refusal"
 echo "PASS gateway SIP failure matrix drained"
-[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 10 ]]
+[[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 11 ]]
 stage=private-call
 call a "$approved" 5686 9748 bridge private
 private_pid=$call_pid

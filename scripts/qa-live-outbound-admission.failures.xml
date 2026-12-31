@@ -3,6 +3,7 @@
   <recv request="OPTIONS" optional="true" next="probe"/>
   <recv request="INVITE">
     <action>
+      <ereg regexp="INVITE sip:201000000001@" search_in="msg" assign_to="reply403"/>
       <ereg regexp="INVITE sip:201000000404@" search_in="msg" assign_to="reply404"/>
       <ereg regexp="INVITE sip:201000000488@" search_in="msg" assign_to="reply488"/>
       <ereg regexp="INVITE sip:201000000480@" search_in="msg" assign_to="reply480"/>
@@ -26,6 +27,7 @@ Contact: <sip:[local_ip]:[local_port]>
 Content-Length: 0
   ]]></send>
   <pause milliseconds="400"/>
+  <nop test="reply403" next="send403"/>
   <nop test="reply404" next="send404"/>
   <nop test="reply488" next="send488"/>
   <nop test="reply480" next="send480"/>
@@ -39,6 +41,16 @@ Content-Length: 0
   <label id="send404"/>
   <send retrans="500" next="ack"><![CDATA[
 SIP/2.0 404 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send403"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 403 Forbidden
 [last_Via:]
 [last_From:]
 [last_To:];tag=nx-[pid]-[call_number]
