@@ -219,7 +219,7 @@ class VoicemailMailbox
             $welcome = '<action application="playback" data="'.app(AnnouncementMedia::class)->playback($clip).'"/>'
                 .'<action application="set" data="vm_skip_greeting=true"/>';
         }
-        return <<<XML
+        $xml = <<<XML
 <include>
   <extension name="nexvary-mailbox-{$box->id}">
     <condition field="\${domain_name}" expression="^{$pattern}$" break="on-false"/>
@@ -240,6 +240,8 @@ class VoicemailMailbox
   </extension>
 </include>
 XML;
+
+        return $box->vm_schedule ? app(MailboxSchedule::class)->render($xml, $tenant, $box) : $xml;
     }
 
     private function identity(Tenant $tenant, Extension $box, string $domain): string

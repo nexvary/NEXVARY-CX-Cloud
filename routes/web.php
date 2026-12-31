@@ -263,6 +263,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::post('/voicemail/{box}/{msg}/forward', [SharedVoicemailController::class, 'forward'])
+            ->whereUuid(['box', 'msg'])->middleware('throttle:12,1,pbx-voicemail-forward:')->name('voicemail.forward');
         Route::patch('/voicemail/{box}/share', [SharedVoicemailController::class, 'share'])->whereUuid('box')
             ->middleware('throttle:12,1,pbx-voicemail-share:')->name('voicemail.share');
         Route::post('/voicemail/{box}/pin', [VoicemailController::class, 'rotatePin'])->whereUuid('box')

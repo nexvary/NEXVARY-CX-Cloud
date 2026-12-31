@@ -66,10 +66,30 @@ function MailboxPin({ id, ar }: { id: string; ar: boolean }) {
   </details>;
 }
 
-export default function VoicemailMessages({ canRotatePin, mailbox, messages, policy, prompts, emailNotifications }: {
+function Forward({box, message, ar}: {box: string; message: Message; ar: boolean}) {
+  const send = useForm({ email: '', revision: message.revision });
+  return <details className="w-full">
+    <summary>{ar ? 'إعادة توجيه لمستخدم مخوّل' : 'Forward to an authorized mailbox member'}</summary>
+    <form onSubmit={e => {
+      e.preventDefault();
+      send.transform(data => ({...data, revision:message.revision}));
+      send.post('/pbx/voicemail/'+box+'/'+message.id+'/forward',
+        {preserveScroll:true, errorBag:'forward'+message.id, onSuccess:() => send.reset()});
+    }}>
+      <input required type="email" aria-label={ar ? 'بريد المستلم' : 'Recipient email'} className="nx-input"
+        value={send.data.email} onChange={e => send.setData('email', e.target.value)} />
+      <button disabled={send.processing} className="nx-btn-secondary">{ar ? 'إعادة توجيه' : 'Forward'}</button>
+      {send.errors.email && <p role="alert">{send.errors.email}</p>}
+      {send.recentlySuccessful && <p role="status">{ar ? 'تم التوجيه إلى الصندوق المشترك' : 'Forwarded in shared voicemail'}</p>}
+    </form>
+  </details>;
+}
+
+export default function VoicemailMessages({ hours = [], canRotatePin, mailbox, messages, policy, prompts, emailNotifications }: {
   canRotatePin?: boolean;
   mailbox: Mailbox;
-  policy: { vm_fallback: boolean; vm_max_messages: number | null; vm_retention_days: number | null; vm_prompt_id: string | null };
+  hours?: {id:string; name:string; timezone:string}[];
+  policy: { vm_schedule: {hours:string; closed:string; holiday:string} | null; vm_fallback: boolean; vm_max_messages: number | null; vm_retention_days: number | null; vm_prompt_id: string | null };
   prompts: { id: string; name: string }[];
   messages: Message[];
   emailNotifications?: { enabled: boolean; attached?: boolean } | null;
@@ -141,7 +161,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
           limits.patch('/pbx/voicemail/' + mailbox.id + '/policy', { preserveScroll: true });
         }}>
           <label className="flex items-center gap-2"><input type="checkbox" checked={limits.data.vm_fallback}
-            onChange={e => limits.setData('vm_fallback', e.target.checked)} />
+            onChange={e => limits.setData({...limits.data, vm_fallback:e.target.checked, vm_schedule:e.target.checked ? limits.data.vm_schedule : null})} />
             {ar ? 'التحويل للبريد عند الانشغال أو الغياب أو عدم الرد' : 'Send busy, offline and unanswered calls to voicemail'}
           </label>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -157,6 +177,26 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                 onChange={e => limits.setData(field, e.target.value ? Number(e.target.value) : null)} />
             </label>)}
           </div>
+          {limits.data.vm_fallback && <fieldset className="space-y-2">
+            <legend>{ar ? 'جدول الترحيب عند ورود المكالمة' : 'Greeting schedule at call arrival'}</legend>
+            <select className="nx-input" aria-label={ar ? 'ساعات العمل' : 'Business hours'}
+              value={limits.data.vm_schedule?.hours ?? ''} onChange={e => limits.setData('vm_schedule',
+                e.target.value ? {hours:e.target.value, closed:'', holiday:''} : null)}>
+              <option value="">{ar ? 'ترحيب ثابت' : 'Single greeting'}</option>
+              {hours.map(h => <option key={h.id} value={h.id}>{h.name} · {h.timezone}</option>)}
+            </select>
+            {limits.data.vm_schedule && <>
+              <p>{ar ? 'اختر ترحيب العمل أعلاه. أعد الحفظ بعد تعديل ساعات العمل.' : 'Select the open greeting above. Save again after changing business hours.'}</p>
+              {(['closed','holiday'] as const).map(key => <label key={key}>
+                {key === 'closed' ? (ar ? 'بعد الدوام' : 'Closed') : (ar ? 'العطلات' : 'Holiday')}
+                <select required className="nx-input" value={limits.data.vm_schedule?.[key]}
+                  onChange={e => limits.setData('vm_schedule', {...limits.data.vm_schedule!, [key]:e.target.value})}>
+                  <option value="">—</option>
+                  {prompts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>)}
+            </>}
+          </fieldset>}
           {limits.data.vm_prompt_id && <audio controls preload="none" src={'/pbx/announcements/' + limits.data.vm_prompt_id + '/audio'} />}
           <a className="nx-btn-secondary" href="/pbx/announcements">{ar ? 'تسجيل أو تعديل ترحيب' : 'Record or edit a greeting'}</a>
           <p className="text-sm">{ar ? 'تُحذف المقروءة فقط. اترك الحقول فارغة لتعطيل الحذف.' : 'Only read messages expire. Leave both limits empty to disable expiry.'}</p>
@@ -219,6 +259,7 @@ export default function VoicemailMessages({ canRotatePin, mailbox, messages, pol
                   ? <button className="nx-btn-secondary" disabled={pending} onClick={() => move(message, 'trash')}>{ar ? 'نقل إلى المحذوفات' : 'Move to trash'}</button>
                   : <ResourceDeleteAction url={`/pbx/voicemail/${mailbox.id}/${message.id}?revision=${message.revision}`} subject={message.caller_number || message.id} disabled={pending} />}
               </div>
+              {message.folder !== 'trash' && <Forward box={mailbox.id} message={message} ar={ar} />}
               {audio === message.id && <div className="w-full">
                 <audio controls preload="metadata" src={`/pbx/voicemail/${mailbox.id}/${message.id}/audio`}
                   aria-label={t('voicemail.audio')} className="w-full" onError={() => setAudioError(true)} />

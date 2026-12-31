@@ -26,6 +26,7 @@ class Extension extends Model
     {
         return [
             'vm_fallback' => 'boolean',
+            'vm_schedule' => 'array',
             'dnd_enabled'      => 'boolean',
             'forward_enabled'  => 'boolean',
         'follow_me_destinations' => 'array',
