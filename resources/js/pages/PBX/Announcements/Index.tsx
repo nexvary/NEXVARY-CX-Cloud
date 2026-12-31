@@ -23,13 +23,19 @@ export default function AnnouncementsIndex({ announcements, available }: {
   const [busy, setBusy] = useState(false);
   const [stop, setStop] = useState<() => void>();
   const [failed, setFailed] = useState(false);
-  const [preview, setPreview] = useState<string>();
+  const preview = useRef<HTMLAudioElement>(null);
   const [raw, setRaw] = useState<Float32Array>();
   useEffect(() => () => control.current?.abort(), []);
   useEffect(() => {
-    const url = data.audio ? URL.createObjectURL(data.audio) : undefined;
-    setPreview(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
+    const player = preview.current;
+    if (!player || !data.audio) return;
+    const url = URL.createObjectURL(data.audio);
+    player.src = url;
+    return () => {
+      player.pause();
+      player.removeAttribute('src');
+      URL.revokeObjectURL(url);
+    };
   }, [data.audio]);
 
   async function record() {
@@ -90,7 +96,7 @@ export default function AnnouncementsIndex({ announcements, available }: {
             <input type="range" min={1} max={raw.length} value={data.audio ? (data.audio.size-44)/2 : raw.length}
               disabled={busy || processing} onChange={e => setData('audio', wave(raw, 0, Number(e.target.value)))} />
           </label>}
-          {preview && <audio src={preview} controls preload="metadata" />}
+          {data.audio && <audio ref={preview} controls preload="metadata" />}
           <button type="submit" className="nx-btn-primary" disabled={processing || busy}>{t('announcements.upload')}</button>
         </form> : <p role="status" className="nx-card p-4">{t('announcements.unavailable')}</p>}
         {announcements.data.length === 0 && <p className="nx-card p-4">{t('announcements.empty')}</p>}

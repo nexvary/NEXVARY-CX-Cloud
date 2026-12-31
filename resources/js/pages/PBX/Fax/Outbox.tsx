@@ -41,11 +41,13 @@ export default function FaxOutbox({ watchScope, contacts = [], drafts = [], jobs
   const [book, setBook] = useState('');
   const [bookError, setBookError] = useState(false);
   const [status, setStatus] = useState<{source: Job[]; rows: Job[]}>();
-  const [stale, setStale] = useState(false);
+  const [outage, setOutage] = useState<Job[]>();
+  const stale = (outage === jobs.data || (typeof navigator !== 'undefined' && !navigator.onLine))
+    && jobs.data.some(job => ['queued', 'dispatching', 'submitted', 'uncertain'].includes(job.state));
   const rows = status?.source === jobs.data ? status.rows : jobs.data;
   useEffect(() => {
-    setStale(!navigator.onLine);
-    return follow(jobs.data, watchScope, rows => setStatus({source: jobs.data, rows}), setStale);
+    return follow(jobs.data, watchScope, rows => setStatus({source: jobs.data, rows}),
+      offline => setOutage(offline ? jobs.data : undefined));
   }, [jobs.data, watchScope]);
   const search = useForm({ reference: reference ?? '', state: state ?? '' });
   const upload = useRef<HTMLInputElement>(null);
