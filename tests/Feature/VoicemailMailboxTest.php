@@ -329,3 +329,41 @@ it('forwards one revocable message reference only to an authorized same-tenant m
     $this->actingAs($recipient)->get($view)->assertNotFound();
     $this->get("$view/{$this->message}/audio")->assertNotFound();
 });
+
+it('bounds native deposits across boxes and counts the stored bytes on release', function () {
+    $tenant = $this->tenant;
+    $domain = $tenant->sipDomain();
+    $box = $this->box;
+    $box->forceFill(['enabled' => true, 'dnd_enabled' => false, 'forward_enabled' => false, 'follow_me_destinations' => null])->save();
+    $root = sys_get_temp_dir().'/vm-'.Str::uuid();
+    $dir = $root.'/'.$domain.'/'.$box->number;
+    mkdir($dir, 0700, true);
+    config(['nexvary.freeswitch.voicemail_dir'=>$root,'nexvary.freeswitch.manage_tenant_xml'=>true,
+        'nexvary.freeswitch.admission_url'=>'http://127.0.0.1', 'nexvary.freeswitch.voicemail_max_seconds'=>10]);
+    $tenant->update(['settings'=>['voicemail_capacity'=>['tenant'=>['messages'=>1],
+        'boxes'=>[$box->id=>['bytes'=>1985536]]]]]);
+    $quota = app(\App\Services\PBX\MailboxCapacity::class);
+    $token = $quota->credential($tenant->id, $box->id, $box->number, $domain);
+    $call = (string) Str::uuid();
+    $admit = fn ($id,$key) => $this->post('/webhooks/freeswitch/recording-reservation', [
+        'tenant'=>$tenant->id,'box'=>$box->id,'call'=>$id,'token'=>$key]);
+    try {
+        $xml = app(\App\Services\PBX\VoicemailMailbox::class)->fallback($tenant, $box);
+        expect($xml)->toContain('mailbox-capacity-')->not->toContain($token)->not->toContain('application="voicemail"');
+        expect($quota->guard($box,$domain))->toContain('default '.$domain.' '.$box->number);
+        $admit($call,'wrong')->assertForbidden();
+        $admit($call,$token)->assertOk()->assertContent('NX-MAILBOX:1');
+        $admit($call,$token)->assertForbidden();
+        $admit((string) Str::uuid(),$token)->assertForbidden();
+        file_put_contents($dir.'/partial.tmp','x');
+        $quota->release($tenant,$call);
+        $admit((string) Str::uuid(),$token)->assertForbidden();
+        unlink($dir.'/partial.tmp');
+        file_put_contents($dir.'/msg_1.wav','x');
+        $admit((string) Str::uuid(),$token)->assertForbidden();
+        unlink($dir.'/msg_1.wav');
+        $admit((string) Str::uuid(),$token)->assertOk();
+    } finally {
+        \Illuminate\Support\Facades\File::deleteDirectory($root);
+    }
+});

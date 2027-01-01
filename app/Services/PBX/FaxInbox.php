@@ -82,7 +82,10 @@ class FaxInbox
 
     public function download(PbxFaxReceipt $receipt, User $actor): string
     {
-        abort_unless($actor->tenant_id === $receipt->tenant_id && FaxUsage::allows(Tenant::findOrFail($receipt->tenant_id), $actor->id, 'download'), 403);
+        $tenant = Tenant::findOrFail($receipt->tenant_id);
+        abort_unless(($actor->tenant_id === $tenant->id || $actor->nativeOwnerLogin() !== null)
+            && FaxUsage::includes($tenant, $actor->id, $receipt->inbox_id)
+            && FaxUsage::allows($tenant, $actor->id, 'download'), 403);
         abort_unless($receipt->received && Str::isUuid($receipt->call_uuid), 404);
         $path = $this->directory($receipt->tenant_id, $receipt->inbox_id).'/'.$receipt->call_uuid.'.tiff';
         clearstatcache(true, $path);

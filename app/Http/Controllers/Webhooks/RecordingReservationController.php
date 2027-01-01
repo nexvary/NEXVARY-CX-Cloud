@@ -15,6 +15,15 @@ final class RecordingReservationController
         $tenant = $request->post('tenant');
         $call = $request->post('call');
         $token = $request->post('token');
+        if ($request->has('box')) {
+            $box = $request->post('box');
+            $allowed = !PbxMode::fusionPbx() && config('nexvary.freeswitch.manage_tenant_xml')
+                && is_string($tenant) && Str::isUuid($tenant) && is_string($call) && Str::isUuid($call)
+                && is_string($box) && Str::isUuid($box) && is_string($token)
+                && app(\App\Services\PBX\MailboxCapacity::class)->reserve($tenant, $box, strtolower($call), $token);
+
+            return response($allowed ? 'NX-MAILBOX:1' : 'NX-DENY', $allowed ? 200 : 403, ['Cache-Control' => 'no-store']);
+        }
         if (!PbxMode::fusionPbx() && config('nexvary.freeswitch.manage_tenant_xml')
             && Str::isUuid($tenant) && Str::isUuid($call) && is_string($token)
             && hash_equals($quota->credential($tenant), $token)) {

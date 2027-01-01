@@ -1470,7 +1470,9 @@ XML;
             $this->ensureManagedExtensionIdentity($box, $domain);
         }
         $path = "{$this->confDir}/dialplan/{$domain}/30-nexvary-mailbox-{$box->id}.xml";
-        $this->reconcileLocalConfig($path, [$path => $xml], $reload, 'voicemail fallback', true);
+        $guard = "{$this->confDir}/dialplan/{$domain}/mailbox-capacity-{$box->id}.lua";
+        $files = [$path => $xml, $guard => str_contains((string) $xml, 'mailbox-capacity-') ? MailboxCapacity::guard($box, $domain) : null];
+        $this->reconcileLocalConfig($path, $files, $reload, 'voicemail fallback', true);
     }
 
     public function reconcileRecordingConsent(string $domain, ?string $dialplan, ?string $notice, Closure $reload, ?string $guard = null): void

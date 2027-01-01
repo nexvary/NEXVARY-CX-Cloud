@@ -21,6 +21,46 @@ final class FaxUsage
         return is_array($rights) && in_array($action, $rights, true);
     }
 
+    // Null preserves the existing tenant-wide inbox model. Once department
+    // mapping is configured, unassigned boxes and missing membership fail closed.
+    public static function inboxes(Tenant $tenant, string $actor): ?array
+    {
+        $limits = $tenant->settings['fax_limits'] ?? [];
+        if (!isset($limits['inboxes'])) {
+            return null;
+        }
+        $group = $limits['memberships'][$actor] ?? null;
+        if (!is_string($group) || !Str::isUuid($group) || !is_array($limits['inboxes'])) {
+            return [];
+        }
+
+        return array_filter(array_keys($limits['inboxes'], $group, true), fn ($id) => Str::isUuid((string) $id));
+    }
+
+    public static function includes(Tenant $tenant, string $actor, string $box): bool
+    {
+        $ids = self::inboxes($tenant, $actor);
+
+        return $ids === null || in_array($box, $ids, true);
+    }
+
+    public static function jobs(Tenant $tenant, string $actor): \Illuminate\Database\Eloquent\Builder
+    {
+        $jobs = \App\Models\PbxFaxJob::forTenant($tenant->id);
+        $limits = $tenant->settings['fax_limits'] ?? [];
+        if (!isset($limits['memberships'])) {
+            return $jobs;
+        }
+        $department = $limits['memberships'][$actor] ?? null;
+        if (!is_string($department) || !Str::isUuid($department)) {
+            return $jobs->where('actor_id', $actor);
+        }
+
+        // Use the immutable submission department, not the sender's current team.
+        return $jobs->whereIn('id', DB::table('fax_usage')->select('operation')->where('tenant_id', $tenant->id)
+            ->where('direction', 'out')->where('department', $department));
+    }
+
     // One committed document per operation, never one per transmission attempt.
     public static function record(Tenant $tenant, string $operation, ?string $actor, int $pages, int $bytes, ?string $inbox = null): void
     {

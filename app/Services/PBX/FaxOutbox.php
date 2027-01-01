@@ -320,8 +320,9 @@ class FaxOutbox
     {
         abort_unless($this->enabled(), 503, __('fax.outbox_unavailable'));
         DB::transaction(function () use ($tenant, $actor, $id): void {
-            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
-            $job = PbxFaxJob::forTenant($tenant->id)->lockForUpdate()->findOrFail($id);
+            $locked = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            abort_unless(FaxUsage::allows($locked, $actor->id, 'send'), 403);
+            $job = FaxUsage::jobs($locked, $actor->id)->lockForUpdate()->findOrFail($id);
             abort_if($job->destination !== null && $actor->id !== $job->actor_id, 403);
             abort_if($this->duplicate($job), 409, __('fax.duplicate'));
             $updated = PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('state', 'failed')

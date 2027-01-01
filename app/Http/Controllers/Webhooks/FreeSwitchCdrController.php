@@ -408,6 +408,9 @@ class FreeSwitchCdrController extends Controller
             $fax->receive($tenant, $uuid, $end, $vars);
         }
 
+        if (isset($tenant->settings['mailbox_holds'][$record['uuid']])) {
+            app(\App\Services\PBX\MailboxCapacity::class)->release($tenant, $record['uuid']);
+        }
         if (isset($tenant->settings['recording_capacity_holds'][$record['uuid']])) {
             app(RecordingQuota::class)->release($tenant, $record['uuid']);
         }

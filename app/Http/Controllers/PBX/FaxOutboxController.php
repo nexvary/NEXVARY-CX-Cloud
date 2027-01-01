@@ -4,8 +4,8 @@ namespace App\Http\Controllers\PBX;
 
 use App\Http\Controllers\Controller;
 use App\Models\Extension;
-use App\Models\PbxFaxJob;
 use App\Models\Tenant;
+use App\Services\PBX\FaxUsage;
 use App\Services\PBX\FaxOutbox;
 use App\Services\PBX\FaxEmailNotice;
 use App\Services\PBX\FaxRoute;
@@ -103,9 +103,9 @@ class FaxOutboxController extends Controller
     {
         DB::transaction(function () use ($request, $draft) {
             $actor = $request->user();
-            abort_unless(\App\Services\PBX\FaxUsage::allows(\App\Models\Tenant::findOrFail($actor->tenant_id), $actor->id, 'delete'), 403);
+            $tenant = $this->tenant($request);
             abort_unless($this->drafts($request)->where('id', $draft)->delete(), 404);
-            DB::table('audit_logs')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $actor->tenant_id,
+            DB::table('audit_logs')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id,
                 'user_id' => $actor->id, 'action' => 'fax.draft.deleted', 'created_at' => now(), 'updated_at' => now(),
                 'new_values' => json_encode(['draft_id' => $draft], JSON_THROW_ON_ERROR)]);
         });
@@ -118,7 +118,7 @@ class FaxOutboxController extends Controller
         $tenant = $this->tenant($request);
         $filter = $request->validate(['filter' => ['nullable', 'in:scheduled,sending,failed,delivered,uncertain,archive']])['filter'] ?? null;
         $asOf = now()->startOfSecond();
-        $query = PbxFaxJob::forTenant($tenant->id);
+        $query = FaxUsage::jobs($tenant, $request->user()->id);
         if ($filter === 'scheduled') {
             $query->where('state', 'queued')->where('available_at', '>', $asOf);
         } elseif ($filter === 'sending') {
@@ -160,7 +160,7 @@ class FaxOutboxController extends Controller
     public function mobileRetry(Request $request, string $job): Response
     {
         $tenant = $this->tenant($request);
-        PbxFaxJob::forTenant($tenant->id)->whereNull('destination')->where('actor_id', $request->user()->id)->findOrFail($job);
+        FaxUsage::jobs($tenant, $request->user()->id)->whereNull('destination')->where('actor_id', $request->user()->id)->findOrFail($job);
         $this->outbox->retry($tenant, $request->user(), $job);
 
         return response()->json(['id' => $job], 202)->header('Cache-Control', 'private, no-store');
@@ -192,7 +192,7 @@ class FaxOutboxController extends Controller
             $watch = explode(',', $request->header('X-Fax-Watch'));
             abort_if(count($watch) > 30 || ! collect($watch)->every(fn ($id) => Str::isUuid($id)), 422);
         }
-        $jobs = PbxFaxJob::forTenant($tenant->id)
+        $jobs = FaxUsage::jobs($tenant, $request->user()->id)
             ->when($watch, fn ($query) => $query->whereIn('id', $watch))
             ->when($reference, fn ($query) => $query->where(fn ($match) => $match->where('id', $reference)->orWhere('call_uuid', $reference)))
             ->when(! $watch && $state, fn ($query) => $state === 'archive'
@@ -247,6 +247,17 @@ class FaxOutboxController extends Controller
 
     private function tenant(Request $request): Tenant
     {
-        return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('fax.tenant')));
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('fax.tenant')));
+        $ability = match ($request->route()->getActionMethod()) {
+            'index', 'mobile', 'retrieve' => 'read',
+            'saveContacts', 'removeContact' => 'manage',
+            'draft' => 'create',
+            'discard' => 'delete',
+            'store', 'mobileStore', 'retry', 'mobileRetry' => 'send',
+            default => abort(403),
+        };
+        abort_unless(FaxUsage::allows($tenant, $request->user()->id, $ability), 403);
+
+        return $tenant;
     }
 }

@@ -1,3 +1,27 @@
+-- A hangup may arrive after a later admission. Close only the original
+-- reservation, identified by its queue, channel and server-created nonce.
+if argv[1] == "finalize" then
+    local queue, leg, nonce = argv[2], argv[3], argv[4]
+    assert(queue:match("^nexvary%-q%-%x[%x%-]+@[%w%.%-]+$"))
+    assert(leg:match("^[%x%-]+$") and nonce:match("^[%x%-]+$") and #nonce == 36)
+    local db = freeswitch.Dbh("sqlite://nexvary_queue_slots")
+    local ok = pcall(function()
+        assert(db:query("BEGIN IMMEDIATE"))
+        local key = " WHERE q='" .. queue .. "' AND leg='" .. leg .. "'"
+        local owned = key .. " AND state='admitted:" .. nonce .. "'"
+        assert(db:query("INSERT OR IGNORE INTO offer_history SELECT q,leg,state,'COMPLETED'," ..
+            os.time() .. " FROM attempts" .. owned))
+        assert(db:query("DELETE FROM slots" .. key .. " AND EXISTS(SELECT 1 FROM attempts" .. owned .. ")"))
+        assert(db:query("UPDATE attempts SET state='completed'" .. owned))
+        assert(db:query("COMMIT"))
+    end)
+    if not ok then
+        pcall(function() db:query("ROLLBACK") end)
+        freeswitch.consoleLog("ERR", "Queue finalization requires reconciliation\n")
+    end
+    db:release()
+    return
+end
 -- Reserve before playing any prompts. mod_callcenter lists only callers already in the app.
 session:setAutoHangup(false)
 local queue, cap, prompt, orbit, domain = argv[1], tonumber(argv[2]), argv[3], argv[4], argv[5]
@@ -62,7 +86,20 @@ local function reserve(db)
     end
     -- A bare +OK is not evidence of an empty membership list. Never free
     -- a slot or route to overflow on an inconclusive switch response.
-    assert(columns.queue and columns.state and columns.session_uuid)
+    if not columns.queue then
+        -- Stock 1.10.11 omits column names for zero rows. Count alone
+        -- also returns zero for an unknown queue, so require both probes.
+        assert(result:match("^%+OK%s*$"))
+        local catalog = api:execute("callcenter_config", "queue list")
+        assert(catalog and catalog:match("^name|") and catalog:match("%+OK%s*$"))
+        local found = false
+        for name in catalog:gmatch("[\r\n]([^|\r\n]+)|") do
+            if name == queue then found = true end
+        end
+        assert(found)
+        local count = api:execute("callcenter_config", "queue count members " .. queue)
+        assert(count and count:match("^0%s*$"))
+    end
     local alreadyWaiting = seen[uuid]
     for _, leg in ipairs(pending) do
         assert(leg:match("^[%x%-]+$"))
@@ -166,6 +203,12 @@ if cap > 0 and waiting >= cap then
         session:hangup("USER_BUSY")
     end
 else
+    -- Preserve any existing application hook. Never construct an API command
+    -- from a SIP header or from the prompt arguments.
+    local file = debug and debug.getinfo(1, "S").source:match("^@(/[%w%._%-%/]+%.lua)$")
+    if file and not session:getVariable("api_hangup_hook") then
+        session:setVariable("api_hangup_hook", "lua " .. file .. " finalize " .. queue .. " " .. uuid .. " " .. token)
+    end
     if prompt ~= "-" then announce(prompt, waiting + 1) end
     local estimate = session:getVariable("nexvary_estimate_prompt")
     if estimate and session:ready() then

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PbxFaxInbox;
 use App\Models\PbxFaxReceipt;
 use App\Models\Tenant;
+use App\Services\PBX\FaxUsage;
 use App\Services\PBX\FaxEmailNotice;
 use App\Services\PBX\FaxInbox;
 use App\Services\PBX\FaxPdf;
@@ -22,7 +23,7 @@ class FaxController extends Controller
 
     public function mobile(Request $request): Response
     {
-        $boxes = PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)
+        $boxes = $this->boxes($request)->where('enabled', true)
             ->orderBy('name')->orderBy('id')->paginate(20, ['id', 'name']);
 
         return response()->json($boxes)->header('Cache-Control', 'private, no-store');
@@ -31,7 +32,7 @@ class FaxController extends Controller
     public function mobileInbox(Request $request, string $inbox): Response
     {
         $tenant = $this->tenant($request);
-        PbxFaxInbox::forTenant($tenant->id)->where('enabled', true)->findOrFail($inbox);
+        $this->boxes($request)->where('enabled', true)->findOrFail($inbox);
         $receipts = PbxFaxReceipt::forTenant($tenant->id)->where('inbox_id', $inbox)
             ->orderByDesc('finished_at')->orderByDesc('id')->paginate(30, ['id', 'received', 'pages', 'finished_at']);
 
@@ -40,7 +41,7 @@ class FaxController extends Controller
 
     public function index(Request $request): Response
     {
-        $inboxes = PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)
+        $inboxes = $this->boxes($request)->where('enabled', true)
             ->orderBy('name')->orderBy('id')->paginate(20, ['id', 'name']);
 
         return Inertia::render('PBX/Fax/Index', ['inboxes' => $inboxes, 'available' => $this->fax->available()])
@@ -61,7 +62,7 @@ class FaxController extends Controller
     public function show(Request $request, string $inbox, FaxPdf $pdf, FaxEmailNotice $email): Response
     {
         $tenant = $this->tenant($request);
-        $selected = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox, ['id', 'name', 't38_enabled', 'tenant_id', 'enabled']);
+        $selected = $this->boxes($request)->findOrFail($inbox, ['id', 'name', 't38_enabled', 'tenant_id', 'enabled']);
         $filters = $request->validate([
             'reference' => ['nullable', 'uuid'],
             'result' => ['nullable', 'in:received,failed'],
@@ -92,7 +93,7 @@ class FaxController extends Controller
     public function update(Request $request, string $inbox): RedirectResponse
     {
         $data = $request->validate(['t38_enabled' => ['required', 'boolean']]);
-        PbxFaxInbox::forTenant($this->tenant($request)->id)->findOrFail($inbox)->update($data);
+        $this->boxes($request)->findOrFail($inbox)->update($data);
 
         return to_route('pbx.fax.show', $inbox);
     }
@@ -101,7 +102,7 @@ class FaxController extends Controller
     {
         $data = $request->validate(['enabled' => ['required', 'boolean'], 'pdf' => ['sometimes', 'boolean']]);
         $tenant = $this->tenant($request);
-        $box = PbxFaxInbox::forTenant($tenant->id)->findOrFail($inbox);
+        $box = $this->boxes($request)->findOrFail($inbox);
         $notices->setEnabled($tenant, $box, $request->user(), (bool) $data['enabled'], $request->boolean('pdf'));
 
         return to_route('pbx.fax.show', $inbox);
@@ -121,7 +122,7 @@ class FaxController extends Controller
     {
         $entry = $this->receipt($request, $inbox, $receipt);
         if ($request->is('api/mobile/*')) {
-            PbxFaxInbox::forTenant($this->tenant($request)->id)->where('enabled', true)->findOrFail($inbox);
+            $this->boxes($request)->where('enabled', true)->findOrFail($inbox);
         }
         $path = $this->fax->download($entry, $request->user());
         $converted = $pdf->convert($path);
@@ -135,11 +136,32 @@ class FaxController extends Controller
 
     private function receipt(Request $request, string $inbox, string $receipt): PbxFaxReceipt
     {
+        $this->boxes($request)->findOrFail($inbox);
+
         return PbxFaxReceipt::forTenant($this->tenant($request)->id)->where('inbox_id', $inbox)->findOrFail($receipt);
+    }
+
+    private function boxes(Request $request): \Illuminate\Database\Eloquent\Builder
+    {
+        $tenant = $this->tenant($request);
+        $ids = FaxUsage::inboxes($tenant, $request->user()->id);
+
+        return PbxFaxInbox::forTenant($tenant->id)->when($ids !== null, fn ($q) => $q->whereIn('id', $ids));
     }
 
     private function tenant(Request $request): Tenant
     {
-        return Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('fax.tenant')));
+        $tenant = Tenant::where('status', 'active')->findOrFail(TenantContext::id($request, __('fax.tenant')));
+        $ability = match ($request->route()->getActionMethod()) {
+            'index', 'show', 'mobile', 'mobileInbox' => 'read',
+            'store' => 'create',
+            'update' => 'manage',
+            'email' => 'receive',
+            'download', 'downloadPdf' => 'download',
+            default => abort(403),
+        };
+        abort_unless(FaxUsage::allows($tenant, $request->user()->id, $ability), 403);
+
+        return $tenant;
     }
 }
