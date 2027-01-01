@@ -47,6 +47,12 @@ final class BillingAlerts
                     app(\App\Services\Notifications\DeviceOutbox::class)->closeLowBalance($account->tenant_id, $open->id);
                 }
             }
+            if ($kind === 'low' && $open && !$triggered && config('notify.enabled')) {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_restored', $open->id);
+            }
+            if ($kind === 'low' && $open && $triggered && config('notify.enabled') && bccomp($account->balance, '0', 6) <= 0) {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_exhausted', $open->id);
+            }
             if ($open || !$triggered) {
                 continue;
             }
@@ -62,6 +68,9 @@ final class BillingAlerts
             ]);
             if ($kind === 'low') {
                 app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'low_balance', $event);
+                if (config('notify.enabled') && bccomp($account->balance, '0', 6) <= 0) {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_exhausted', $event);
+                }
             }
         }
     }

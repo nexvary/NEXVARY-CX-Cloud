@@ -82,7 +82,8 @@ class FaxOutbox
             }
             DB::transaction(function () use ($job, $temporary, $destination, $mailDigest): void {
                 // Serialize the final check and publication, not the conversion.
-                Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                $locked = Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                abort_unless(FaxUsage::allows($locked, $job->actor_id, 'send'), 403);
                 if ($mailDigest !== null) {
                     $inserted = DB::table('fax_mail_claims')->insertOrIgnore([
                         'tenant_id' => $job->tenant_id, 'job_id' => $job->id, 'digest' => $mailDigest, 'created_at' => now(),
@@ -93,6 +94,7 @@ class FaxOutbox
                     throw ValidationException::withMessages(['document' => __('fax.duplicate')]);
                 }
                 $job->saveOrFail();
+                FaxUsage::record($locked, $job->id, $job->actor_id, $job->pages, filesize($temporary));
                 $this->auditState($job, 'queued');
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));
             });
@@ -163,7 +165,7 @@ class FaxOutbox
             $revoked = $job->call_uuid !== null && ($job->destination !== null
                 || !config('nexvary.freeswitch.fax_internal_retry')
                 || !User::where('tenant_id', $job->tenant_id)->where('active', true)->find($job->actor_id)?->hasRole('admin'));
-            if ($revoked || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
+            if ($revoked || !$tenant || !$job->actor_id || !FaxUsage::allows($tenant, $job->actor_id, 'send') || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
                 || filesize($path) > 24 * 1024 * 1024 || !hash_equals($job->sha256, (string) hash_file('sha256', $path))) {
                 DB::transaction(function () use ($pending, $job) {
                     if ($pending->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()])) {

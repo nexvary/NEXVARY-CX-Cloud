@@ -8,6 +8,40 @@ use RuntimeException;
 // independently of the provisional header. Never overwrite or promote the source.
 final class InterruptedCapture
 {
+    // Trusted offline worker only. Publish a complete authenticated copy atomically.
+    public static function quarantine(string $path, int $checkpoint, string $digest, int $expected, string $dir, string $key): string
+    {
+        if (realpath($dir) !== $dir || !is_dir($dir) || (fileperms($dir) & 0077) || strlen($key) !== 32) {
+            throw new RuntimeException('Unsafe quarantine');
+        }
+        $copy = self::recover($path, $checkpoint, $digest, $expected)['quarantine'];
+        $wave = $copy->fread(44 + 2 * $checkpoint);
+        if (strlen($wave) !== 44 + 2 * $checkpoint) {
+            throw new RuntimeException('Incomplete copy');
+        }
+        $target = $dir.'/'.hash_hmac('sha256', $path.'|'.$digest, $key).'.sealed';
+        $tmp = tempnam($dir, '.capture-');
+        if (!$tmp) {
+            throw new RuntimeException('Unavailable quarantine');
+        }
+        try {
+            $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+            $blob = $nonce.sodium_crypto_secretbox($wave, $nonce, $key);
+            if (file_put_contents($tmp, $blob) !== strlen($blob) || (!is_file($target) && !@link($tmp, $target) && !is_file($target))
+                || is_link($target) || filesize($target) !== strlen($blob)) {
+                throw new RuntimeException('Quarantine write failed');
+            }
+            $saved = file_get_contents($target);
+            if (sodium_crypto_secretbox_open(substr($saved, 24), substr($saved, 0, 24), $key) !== $wave) {
+                throw new RuntimeException('Quarantine conflict');
+            }
+
+            return $target;
+        } finally {
+            unlink($tmp);
+        }
+    }
+
     public static function recover(string $path, int $checkpoint, string $digest, int $expected): array
     {
         if ($checkpoint < 1 || $checkpoint > 8000 * 600 || $expected < $checkpoint || is_link($path)) {

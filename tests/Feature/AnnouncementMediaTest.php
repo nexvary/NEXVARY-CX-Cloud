@@ -162,3 +162,13 @@ it('compiles three scoped greetings with holiday precedence and exclusive close 
         $foreignPlan = $plan->id;
     }
 });
+
+it('splits the overnight mailbox window at local midnight behind the holiday override', function ($zone) {
+    $hours = new \App\Models\BusinessHours(['timezone' => $zone, 'holidays' => ['2026-11-01'],
+        'schedule' => [['day' => '6-7', 'open_time' => '22:00', 'close_time' => '02:30']]]);
+    $windows = app(\App\Services\PBX\BusinessHoursDialplan::class)->windows($hours);
+    expect(array_key_first($windows))->toBe('holiday-2026-11-01')
+        ->and($windows['window-0'][1]['time-of-day'])->toBe('22:00:00-23:59:59')
+        ->and($windows['window-0-next-7'][1])->toBe(['wday' => '1', 'time-of-day' => '00:00:00-02:29:59'])
+        ->and($windows['window-0-next-6'][1]['wday'])->toBe('7');
+})->with(['Africa/Cairo', 'Asia/Riyadh', 'America/New_York']);

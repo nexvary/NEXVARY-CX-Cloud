@@ -257,6 +257,7 @@ it('seals completed audio, restores it with the application key and rejects swap
     $sealed = file_get_contents($path);
     expect($sealed)->toStartWith("NXREC01\n")->not->toContain('RIFF');
     expect($call->refresh()->recording_sealed_at)->not->toBeNull();
+    expect($call->recording_key_id)->toMatch("/^[a-f0-9]{32}$/")->and($call->toArray())->not->toHaveKey("recording_key_id");
     $media = route('call_center.recordings.media', $call);
     $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
     $this->actingAs($this->staff)->get($media)->assertForbidden();

@@ -50,6 +50,19 @@ class BusinessHoursDialplan
             $conditions['holiday-'.$date] = [false, ['year' => $year, 'mon' => $month, 'mday' => $day]];
         }
         foreach ($hours->schedule ?? [] as $index => $slot) {
+            $start = str_pad($slot['open_time'], 8, ':00');
+            $end = str_pad($slot['close_time'], 8, ':00');
+            if ($start > $end) {
+                $conditions['window-'.$index] = [true, ['wday' => $slot['day'], 'time-of-day' => $start.'-23:59:59']];
+                if ($end !== '00:00:00') {
+                    $range = explode('-', $slot['day']);
+                    foreach (range((int) $range[0], (int) end($range)) as $day) {
+                        $conditions["window-$index-next-$day"] = [true, ['wday' => (string) ($day % 7 + 1),
+                            'time-of-day' => '00:00:00-'.$this->lastOpenSecond($end)]];
+                    }
+                }
+                continue;
+            }
             $conditions['window-'.$index] = [true, [
                 'wday' => $slot['day'],
                 'time-of-day' => str_pad($slot['open_time'], 8, ':00').'-'.$this->lastOpenSecond($slot['close_time']),

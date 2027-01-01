@@ -101,7 +101,14 @@ class FaxOutboxController extends Controller
 
     public function discard(Request $request, string $draft): RedirectResponse
     {
-        abort_unless($this->drafts($request)->where('id', $draft)->delete(), 404);
+        DB::transaction(function () use ($request, $draft) {
+            $actor = $request->user();
+            abort_unless(\App\Services\PBX\FaxUsage::allows(\App\Models\Tenant::findOrFail($actor->tenant_id), $actor->id, 'delete'), 403);
+            abort_unless($this->drafts($request)->where('id', $draft)->delete(), 404);
+            DB::table('audit_logs')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $actor->tenant_id,
+                'user_id' => $actor->id, 'action' => 'fax.draft.deleted', 'created_at' => now(), 'updated_at' => now(),
+                'new_values' => json_encode(['draft_id' => $draft], JSON_THROW_ON_ERROR)]);
+        });
 
         return back();
     }

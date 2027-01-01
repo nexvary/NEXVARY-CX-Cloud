@@ -20,6 +20,15 @@ local function reserve(db)
         replay = true
         own = token and row.state == "admitted:" .. token
     end))
+    -- The reservation nonce also fences late switch observations. Reconcile
+    -- local state only. A missing channel never authorizes a second originate.
+    assert(db:query("CREATE TABLE IF NOT EXISTS offer_history (q TEXT, leg TEXT, offer TEXT, phase TEXT, observed INTEGER, PRIMARY KEY(q,leg,offer,phase))"))
+    local function observe(leg, phase)
+        assert(leg:match("^[%x%-]+$"))
+        assert(db:query("INSERT OR IGNORE INTO offer_history SELECT q,leg,state,'" .. phase .. "'," .. os.time() ..
+            " FROM attempts" .. filter .. " AND leg='" .. leg .. "' AND state LIKE 'admitted:%'"))
+    end
+    assert(db:query("DELETE FROM offer_history" .. filter .. " AND observed < " .. (os.time() - 7*86400)))
     local pending, seen, columns, current = {}, {}, {}, false
     assert(db:query("SELECT leg FROM slots" .. filter, function(row)
         pending[#pending+1] = row.leg
@@ -38,6 +47,7 @@ local function reserve(db)
                 local state = cells[columns.state]
                 if state == "Waiting" or state == "Trying" or state == "Answered" then
                     local id = assert(cells[columns.session_uuid]):lower()
+                    observe(id, ({Waiting="QUEUED", Trying="OFFERED", Answered="ANSWERED"})[state])
                     if id == uuid:lower() then current = true end
                 end
                 -- An answered member may outlive the channel variable on a replay.
@@ -63,13 +73,14 @@ local function reserve(db)
                 and api:execute("uuid_getvar", leg .. " cc_agent_bridged") ~= "true" then
                 seen[leg] = true
             else
+                observe(leg, live == "false" and "RECOVERY_PENDING" or "RELEASED")
                 local state = live == "false" and "unconfirmed" or "released"
                 assert(db:query("UPDATE attempts SET state='" .. state .. "'" .. filter .. " AND leg='" .. leg .. "'"))
                 assert(db:query("DELETE FROM slots" .. filter .. " AND leg='" .. leg .. "'"))
             end
         end
     end
-    if committing and own and not current and not alreadyWaiting and session:getVariable("nexvary_slot") == queue
+    if committing and own and session:getVariable("nexvary_offer_id") == token and not current and not alreadyWaiting and session:getVariable("nexvary_slot") == queue
         and session:getVariable("cc_agent_bridged") ~= "true" then
         assert(db:query("COMMIT"))
         return position
@@ -85,6 +96,8 @@ local function reserve(db)
         token = token or api:execute("create_uuid", "")
         assert(token and token:match("^[%x%-]+$") and #token == 36)
         assert(db:query("INSERT INTO attempts VALUES('" .. queue .. "','" .. uuid .. "'," .. os.time() .. ",'admitted:" .. token .. "')"))
+        observe(uuid, "RESERVED")
+        session:setVariable("nexvary_offer_id", token)
         session:setVariable("nexvary_slot", queue)
         assert(db:query("INSERT OR IGNORE INTO slots VALUES('" .. queue .. "','" .. uuid .. "')"))
         committing, position = true, waiting

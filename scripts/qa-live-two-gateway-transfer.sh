@@ -190,6 +190,12 @@ wait "$gateway_b_pid"
 for leg in "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$consult"; do wait_for channel_gone "$leg"; done
 [[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 1 ]]
 
+# Check the wire request URI, independently of dialplan and CDR variables.
+for trace in "$test_dir/peer-5610.messages" "$test_dir/peer-5612.messages"; do
+    awk '/^INVITE / { if ($2 !~ /^sip:201000000000@/) exit 1; n++ } END { if (n != 1) exit 1 }' "$trace"
+done
+echo "PASS both gateway request URIs matched the approved destination"
+
 capture_cdr() {
     local uuid=$1 output=$2
     for _ in {1..35}; do

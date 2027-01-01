@@ -587,3 +587,23 @@ it('commits a local mail claim with its fax job and fences a changed attachment 
     $this->assertDatabaseCount('pbx_fax_jobs', 1);
     $this->assertDatabaseCount('fax_mail_claims', 1);
 });
+
+it('enforces departmental fax limits and explicit user revocation before publishing', function () {
+    $department = (string) Str::uuid();
+    $rules = ['fax_limits' => ['memberships' => [$this->admin->id => $department],
+        'departments' => [$department => ['month' => ['out' => 0]]]]];
+    $this->tenant->update(['settings' => $rules]);
+    $send = fn () => $this->actingAs($this->admin)->post(route('pbx.fax.outbox.store'), [
+        'extension_id' => $this->extension->id, 'document' => ($this->pdf)(),
+    ]);
+    $send()->assertStatus(429);
+    $this->tenant->update(['settings' => ['fax_permissions' => ['users' => [$this->admin->id => ['download']]]]]);
+    $send()->assertForbidden();
+    $this->assertDatabaseCount('fax_usage', 0);
+    $this->tenant->update(['settings' => ['fax_limits' => ['tenant' => ['day' => ['out' => 1]]]]]);
+    $send()->assertRedirect();
+    $this->assertDatabaseCount('fax_usage', 1);
+    $this->tenant->update(['settings' => ['fax_permissions' => []]]);
+    app(\App\Services\PBX\FaxOutbox::class)->dispatch();
+    $this->assertDatabaseHas('pbx_fax_jobs', ['state' => 'failed']);
+});

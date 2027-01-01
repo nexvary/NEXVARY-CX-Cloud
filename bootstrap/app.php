@@ -61,6 +61,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:expire-voicemail')->hourly()->withoutOverlapping(60);
         $schedule->command('nexvary:pbx:dispatch-voicemail-email')->everyMinute()->withoutOverlapping(10);
+        if (config('notify.enabled')) {
+            $schedule->command('nexvary:notify:deliver')->everyMinute()->withoutOverlapping(10);
+        }
         $schedule->command('nexvary:pbx:dispatch-fax')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);
     })

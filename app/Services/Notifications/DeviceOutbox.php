@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Models\User;
 use App\Services\Mobile\ManagementScope;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -15,34 +16,41 @@ final class DeviceOutbox
     public function publish(string $tenant, ?string $recipient, string $kind, string $source): void
     {
         $topic = match ($kind) {
-            'low_balance' => 'billing',
+            'low_balance','balance_restored','balance_exhausted' => 'billing',
             'voicemail_new' => 'voicemail',
             'fax_received','fax_delivered','fax_failed','fax_uncertain','fax_partial' => 'fax',
         };
         if ($topic !== 'billing' && ! $recipient) {
             throw new \LogicException('Recipient required');
         }
-        DB::transaction(function () use ($tenant, $topic, $recipient, $kind, $source) {
-            $subscriptions = DB::table('device_subscriptions')->where('tenant_id', $tenant)
-                ->where('topic', $topic)->where('enabled', true)
-                ->when($recipient, fn ($q) => $q->where('user_id', $recipient))
-                ->whereIn('token_id', DB::table('personal_access_tokens')->select('id'))
-                ->orderBy('id')->sharedLock()->get();
-            foreach ($subscriptions as $device) {
-                $now = now();
-                DB::table('device_outbox')->insertOrIgnore([
-                    'id' => (string) Str::uuid(), 'subscription_id' => $device->id,
-                    'event_id' => hash('sha256', $tenant.'|'.$kind.'|'.$source),
-                    'kind' => $kind, 'state' => 'pending', 'available_at' => $now,
-                    'created_at' => $now, 'updated_at' => $now,
-                ]);
-            }
-        });
+        try {
+            DB::transaction(function () use ($tenant, $topic, $recipient, $kind, $source) {
+                $subscriptions = DB::table('device_subscriptions')->where('tenant_id', $tenant)
+                    ->where('topic', $topic)->where('enabled', true)
+                    ->when($recipient, fn ($q) => $q->where('user_id', $recipient))
+                    ->whereIn('token_id', DB::table('personal_access_tokens')->select('id'))
+                    ->orderBy('id')->sharedLock()->get();
+                foreach ($subscriptions as $device) {
+                    $now = now();
+                    DB::table('device_outbox')->insertOrIgnore([
+                        'id' => (string) Str::uuid(), 'subscription_id' => $device->id,
+                        'event_id' => hash('sha256', $tenant.'|'.$kind.'|'.$source),
+                        'notify_state' => config('notify.enabled') && isset(NotifyAdapter::TYPES[$kind]) ? 'QUEUED' : null,
+                        'notify_due' => config('notify.enabled') && isset(NotifyAdapter::TYPES[$kind]) ? $now : null,
+                        'kind' => $kind, 'state' => 'pending', 'available_at' => $now,
+                        'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                }
+            });
+        } catch (QueryException) {
+            // The nested transaction rolls back this optional side effect only.
+            logger()->warning('Local device notification unavailable');
+        }
     }
 
     public function closeLowBalance(string $tenant, string $alert): void
     {
-        DB::table('device_outbox')->where('event_id', hash('sha256', $tenant.'|low_balance|'.$alert))
+        DB::table('device_outbox')->whereIn('event_id', [hash('sha256', $tenant.'|low_balance|'.$alert), hash('sha256', $tenant.'|balance_exhausted|'.$alert)])
             ->whereIn('subscription_id', DB::table('device_subscriptions')->where('tenant_id', $tenant)
                 ->where('topic', 'billing')->select('id'))
             ->whereIn('state', ['pending', 'offered'])->update(['state' => 'resolved', 'updated_at' => now()]);
@@ -100,7 +108,7 @@ final class DeviceOutbox
 
                 return ['state' => 'acknowledged'];
             }
-            $due = $queue->whereIn('state', ['pending', 'offered'])->where('available_at', '<=', $now);
+            $due = $queue->whereNotIn('kind', ['balance_restored', 'balance_exhausted'])->whereIn('state', ['pending', 'offered'])->where('available_at', '<=', $now);
             (clone $due)->where('attempts', '>=', 4)->update(['state' => 'expired', 'updated_at' => $now]);
             $row = $due->orderBy('created_at')->orderBy('id')->lockForUpdate()->first();
             if (! $row) {
@@ -117,7 +125,7 @@ final class DeviceOutbox
     private function audit(User $user, string $id, string $action): void
     {
         DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $user->tenant_id,
-            'user_id' => $user->id, 'action' => 'notification.'.$action, 'new_values' => json_encode(['reference' => $id],JSON_THROW_ON_ERROR),
+            'user_id' => $user->id, 'action' => 'notification.'.$action, 'new_values' => json_encode(['reference' => $id], JSON_THROW_ON_ERROR),
             'created_at' => now(), 'updated_at' => now()]);
     }
 }

@@ -33,6 +33,20 @@ it('recovers only checkpointed PCM after a writer dies with an incomplete frame'
             ->and($result['missing_samples'])->toBe(4000)
             ->and($result['discarded_bytes'])->toBe(1)
             ->and(hash_file('sha256', $path))->toBe($before);
+        mkdir($dir = $path.'.private', 0700);
+        $key = random_bytes(32);
+        try {
+            $save = fn () => InterruptedCapture::quarantine($path, 8000, $hash, 12000, $dir, $key);
+            $sealed = $save();
+            expect($save())->toBe($sealed);
+            file_put_contents($sealed, str_repeat('x', filesize($sealed)));
+            expect($save)->toThrow(RuntimeException::class, 'Quarantine conflict');
+        } finally {
+            foreach (glob($dir.'/*.sealed') as $item) {
+                unlink($item);
+            }
+            rmdir($dir);
+        }
         file_put_contents($path, substr_replace(file_get_contents($path), 'x', 44, 1));
         expect(fn () => InterruptedCapture::recover($path, 8000, $hash, 12000))->toThrow(RuntimeException::class, 'Unverified capture');
     } finally {
