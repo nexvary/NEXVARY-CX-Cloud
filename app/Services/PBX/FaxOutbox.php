@@ -109,7 +109,7 @@ class FaxOutbox
     }
 
     // Both publication and retry hold the tenant lock while testing and changing state.
-    private function auditState(PbxFaxJob $job, string $state): void
+    private function auditState(PbxFaxJob|\stdClass $job, string $state): void
     {
         DB::table('audit_logs')->insert([
             'id' => (string) Str::uuid(), 'tenant_id' => $job->tenant_id, 'user_id' => $job->actor_id,
@@ -165,8 +165,15 @@ class FaxOutbox
                 || !User::where('tenant_id', $job->tenant_id)->where('active', true)->find($job->actor_id)?->hasRole('admin'));
             if ($revoked || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
                 || filesize($path) > 24 * 1024 * 1024 || !hash_equals($job->sha256, (string) hash_file('sha256', $path))) {
-                $pending
-                    ->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()]);
+                DB::transaction(function () use ($pending, $job) {
+                    if ($pending->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()])) {
+                        $this->auditState($job, 'failed');
+                        if ($job->actor_id) {
+                            app(\App\Services\Notifications\DeviceOutbox::class)->publish($job->tenant_id, $job->actor_id,
+                                'fax_failed', $job->id.'|'.($job->call_uuid ?? 'preflight'));
+                        }
+                    }
+                });
                 continue;
             }
 

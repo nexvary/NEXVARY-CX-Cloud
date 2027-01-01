@@ -40,6 +40,24 @@ final class DeviceOutbox
         });
     }
 
+    public function closeLowBalance(string $tenant, string $alert): void
+    {
+        DB::table('device_outbox')->where('event_id', hash('sha256', $tenant.'|low_balance|'.$alert))
+            ->whereIn('subscription_id', DB::table('device_subscriptions')->where('tenant_id', $tenant)
+                ->where('topic', 'billing')->select('id'))
+            ->whereIn('state', ['pending', 'offered'])->update(['state' => 'resolved', 'updated_at' => now()]);
+    }
+
+    // Called in the transaction that deletes the authenticated installation.
+    public function revokeInstallation(User $user, int $token): void
+    {
+        $devices = DB::table('device_subscriptions')->where('token_id', $token)
+            ->where('tenant_id', $user->tenant_id)->where('user_id', $user->id);
+        $devices->update(['enabled' => false, 'updated_at' => now()]);
+        DB::table('device_outbox')->whereIn('subscription_id', $devices->select('id'))
+            ->whereIn('state', ['pending', 'offered'])->update(['state' => 'revoked', 'updated_at' => now()]);
+    }
+
     public function transition(User $actor, ManagementScope $scope, string $action, ?string $event): array
     {
         return DB::transaction(function () use ($actor, $scope, $action, $event) {

@@ -27,6 +27,9 @@ final class BillingAlerts
             if ($open && ($threshold === null || $open->currency !== $account->currency
                 || bccomp($threshold, $open->threshold, 6) !== 0)) {
                 (clone $alerts)->where('id', $open->id)->update(['resolved_at' => $now]);
+                if ($kind === 'low') {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->closeLowBalance($account->tenant_id, $open->id);
+                }
                 $open = null;
             }
             if ($threshold === null) {
@@ -40,6 +43,9 @@ final class BillingAlerts
             $triggered = $kind === 'low' ? bccomp($observed, $threshold, 6) <= 0 : bccomp($observed, $threshold, 6) >= 0;
             if ($open && !$triggered) {
                 $alerts->where('id', $open->id)->update(['resolved_at' => $now]);
+                if ($kind === 'low') {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->closeLowBalance($account->tenant_id, $open->id);
+                }
             }
             if ($open || !$triggered) {
                 continue;
