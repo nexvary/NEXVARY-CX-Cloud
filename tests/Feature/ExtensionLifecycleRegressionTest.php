@@ -655,6 +655,9 @@ it('rotates only the owned native mailbox after step-up and restores XML on fail
     if ($reload) {
         $result->assertOk()->assertHeader('Cache-Control', 'no-store, private');
         $pin = $result->json('pin');
+        expect($ext->fresh()->getRawOriginal('voicemail_pin'))->toBeNull()
+            ->and($ext->fresh()->toArray())->not->toHaveKey('mailbox_secret');
+        $this->assertDatabaseHas('audit_logs', ['action' => 'mailbox.pin.rotated', 'user_id' => $ext->user_id]);
         expect($pin)->toMatch('/^[1-9][0-9]{7}$/D')->toBe((string) $ext->fresh()->voicemail_pin);
         expect(str_contains($after, 'name="vm-password" value="'.$pin.'"'))->toBeTrue();
     } else {

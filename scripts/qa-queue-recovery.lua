@@ -21,6 +21,7 @@ local function exercise(failures, duplicate, overflow, bridged, dropped, replay,
         consoleLog = function() end,
         msleep = function() sleeps = sleeps + 1 end,
         API = function() return {execute = function(_, cmd)
+            if lostAck == "unconfirmed" and attempts > 1 then error("switch unreachable") end
             if cmd == "create_uuid" then return marker end
             return "queue|state|session_uuid\n" .. (duplicate and (queue .. "|" .. (duplicate == "answered" and "Answered" or "Trying") .. "|aa-bb\n") or "") .. "+OK"
         end} end,
@@ -40,9 +41,11 @@ local function exercise(failures, duplicate, overflow, bridged, dropped, replay,
         end,
     }
     dofile("resources/pbx/queue-entry.lua")
-    assert(attempts == (lostAck and 2 or dropped and 1 or math.min(3, failures + 1)))
+    assert(attempts == (lostAck == "unconfirmed" and 3 or lostAck and 2 or dropped and 1 or math.min(3, failures + 1)))
     if dropped then
         assert(not vars.cause and transfers == 0 and inserts == 0)
+    elseif lostAck == "unconfirmed" then
+        assert(vars.cause and vars.cc_cancel_reason == "ADMISSION_UNCONFIRMED" and inserts == 1 and transfers == 0)
     elseif lostAck == "foreign" then
         assert(vars.cause and inserts == 1 and transfers == 0 and not vars.nexvary_admitted)
     elseif duplicate or bridged or replay or forwarded then
@@ -68,4 +71,5 @@ exercise(0, "answered", true)
 exercise(3, false, true, false, false, false, true)
 exercise(0, false, true, false, false, false, false, true)
 exercise(0, false, true, false, false, false, false, "foreign")
-print("13 queue admission scenarios passed")
+exercise(0, false, true, false, false, false, false, "unconfirmed")
+print("14 queue admission scenarios passed")

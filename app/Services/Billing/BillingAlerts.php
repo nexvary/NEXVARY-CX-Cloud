@@ -48,11 +48,15 @@ final class BillingAlerts
                 ->where('created_at', '>', $now->copy()->subHours(2))->exists()) {
                 continue;
             }
+            $event = (string) Str::uuid();
             DB::table('billing_alerts')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => $account->tenant_id,
+                'id' => $event, 'tenant_id' => $account->tenant_id,
                 'billing_account_id' => $account->id, 'currency' => $account->currency,
                 'kind' => $kind, 'threshold' => $threshold, 'observed' => $observed, 'created_at' => $now,
             ]);
+            if ($kind === 'low') {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'low_balance', $event);
+            }
         }
     }
 }

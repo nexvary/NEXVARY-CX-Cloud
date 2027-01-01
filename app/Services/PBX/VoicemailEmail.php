@@ -122,6 +122,7 @@ class VoicemailEmail
                     break;
                 }
 
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($tenant->id, $recipient->id, 'voicemail_new', $box->id.'|'.$message['id']);
                 $state = $this->send($tenant, $box, $recipient, $message['id'], $attach, $preference);
                 if ($state !== null) {
                     $counts[$state]++;

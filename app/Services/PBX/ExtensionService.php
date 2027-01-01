@@ -109,6 +109,12 @@ class ExtensionService
                 throw new RuntimeException('Unable to update mailbox.');
             }
 
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $current->tenant_id, 'user_id' => $owner,
+                'action' => 'mailbox.pin.rotated', 'created_at' => now(), 'updated_at' => now(),
+                'new_values' => json_encode(['extension_id' => $current->id], JSON_THROW_ON_ERROR),
+            ]);
+
             return (string) $pin;
         });
     }

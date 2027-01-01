@@ -20,7 +20,28 @@ class Extension extends Model
         'mac_address', 'device_type', 'user_id', 'direct_pickup_enabled',
     ];
 
-    protected $hidden = ['sip_password', 'voicemail_pin', 'pbx_operation_id', 'daily_spending_limit', 'limit_currency', 'limit_account_id'];
+    protected $hidden = ['sip_password', 'voicemail_pin', 'mailbox_secret', 'pbx_operation_id', 'daily_spending_limit', 'limit_currency', 'limit_account_id'];
+
+    // Existing integer rows remain readable until rotation. A damaged encrypted
+    // credential must fail closed, even when a legacy column is also populated.
+    public function getVoicemailPinAttribute($legacy): ?int
+    {
+        $secret = $this->attributes['mailbox_secret'] ?? null;
+        if ($secret !== null) {
+            return (int) \Illuminate\Support\Facades\Crypt::decryptString($secret);
+        }
+
+        return $legacy === null ? null : (int) $legacy;
+    }
+
+    public function setVoicemailPinAttribute($value): void
+    {
+        if ($value !== null && !preg_match('/^[0-9]{1,9}$/D', (string) $value)) {
+            throw new \InvalidArgumentException('Invalid mailbox credential');
+        }
+        $this->attributes['mailbox_secret'] = $value === null ? null : \Illuminate\Support\Facades\Crypt::encryptString((string) $value);
+        $this->attributes['voicemail_pin'] = null;
+    }
 
     protected function casts(): array
     {

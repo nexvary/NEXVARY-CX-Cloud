@@ -179,6 +179,7 @@ fi
 verify_media "$caller" "$gateway_b_uuid" 'gateway B two-way RTP after transfer'
 sleep 2
 
+channel_gone() { [[ $(fs "uuid_exists $1") == false ]]; }
 stage=hangup
 touch "$QA_CDR_CAPTURE_DIR/$gateway_b_uuid.cdr.defer"
 [[ $(fs "uuid_kill $caller NORMAL_CLEARING") == +OK* ]]
@@ -186,6 +187,7 @@ wait "$caller_pid"
 finish_gateway_peer "$gateway_a_pid" 1
 kill -USR1 "$gateway_b_pid" 2>/dev/null || true
 wait "$gateway_b_pid"
+for leg in "$caller" "$gateway_a_uuid" "$gateway_b_uuid" "$consult"; do wait_for channel_gone "$leg"; done
 [[ $(grep -c '^INVITE ' "$test_dir/peer-5612.messages") == 1 ]]
 
 capture_cdr() {

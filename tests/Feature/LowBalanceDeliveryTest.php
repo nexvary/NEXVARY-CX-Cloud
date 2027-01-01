@@ -98,3 +98,37 @@ it('refuses acknowledgement after the offered device loses its token', function 
     $send($b, "$two/result", ['state' => 'acknowledged'])->assertOk();
     $this->assertDatabaseMissing('billing_alert_receipts', ['id' => $one, 'state' => 'acknowledged']);
 });
+
+it('scopes opt-in outbox events, backs off, and revokes one device mid-delivery', function () {
+    $a = ($this->device)('one');
+    $b = ($this->device)('two');
+    $send = function ($device, $action, $event = null, $topic = 'billing') {
+        auth()->forgetGuards();
+
+        return $this->withToken($device->plainTextToken)->postJson('/api/mobile/v1/notifications/'.$topic, array_filter(compact('action', 'event')));
+    };
+    $send($a, 'subscribe', null, 'fax')->assertForbidden();
+    foreach ([$a, $b] as $device) {
+        $send($device, 'subscribe')->assertOk();
+    }
+    ($this->postDelta)('-6');
+    $publish = app(\App\Services\Notifications\DeviceOutbox::class);
+    $publish->publish($this->tenant->id, null, 'low_balance', DB::table('billing_alerts')->value('id'));
+    $publish->publish((string) Str::uuid(), null, 'low_balance', (string) Str::uuid());
+    $this->assertDatabaseCount('device_outbox', 2);
+    $payload = $send($a, 'poll')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json();
+    expect(array_keys($payload))->toBe(['event', 'kind'])->and($payload['kind'])->toBe('low_balance');
+    $send($b, 'poll')->assertExactJson($payload);
+    $send($b, 'revoke')->assertOk();
+    $send($b, 'ack', $payload['event'])->assertForbidden();
+    $send($a, 'poll')->assertExactJson(['event' => null]);
+    $this->travel(31)->seconds();
+    $send($a, 'poll')->assertExactJson($payload);
+    $this->travel(31)->seconds();
+    $send($a, 'poll')->assertExactJson(['event' => null]);
+    $send($a, 'ack', $payload['event'])->assertOk();
+    $send($a, 'ack', $payload['event'])->assertOk();
+    $this->assertDatabaseHas('device_outbox', ['state' => 'acknowledged', 'attempts' => 2]);
+    $this->assertDatabaseHas('device_outbox', ['state' => 'revoked', 'attempts' => 1]);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'notification.revoke']);
+});

@@ -50,6 +50,10 @@ local function reserve(db)
             end
         end
     end
+    -- A bare +OK is not evidence of an empty membership list. Never free
+    -- a slot or route to overflow on an inconclusive switch response.
+    assert(columns.queue and columns.state and columns.session_uuid)
+    local alreadyWaiting = seen[uuid]
     for _, leg in ipairs(pending) do
         assert(leg:match("^[%x%-]+$"))
         if not seen[leg] then
@@ -65,7 +69,7 @@ local function reserve(db)
             end
         end
     end
-    if committing and own and not current and session:getVariable("nexvary_slot") == queue
+    if committing and own and not current and not alreadyWaiting and session:getVariable("nexvary_slot") == queue
         and session:getVariable("cc_agent_bridged") ~= "true" then
         assert(db:query("COMMIT"))
         return position
@@ -103,6 +107,11 @@ for attempt = 1, 3 do
 end
 if not session:ready() then return end
 if not ok then
+    if committing then
+        session:setVariable("cc_cancel_reason", "ADMISSION_UNCONFIRMED")
+        session:hangup("NORMAL_TEMPORARY_FAILURE")
+        return
+    end
     freeswitch.consoleLog("ERR", "Queue admission unavailable after three attempts\n")
     -- A failure here precedes dispatch. Only the configured, single-use
     -- overflow route may receive a fresh, unbridged channel.

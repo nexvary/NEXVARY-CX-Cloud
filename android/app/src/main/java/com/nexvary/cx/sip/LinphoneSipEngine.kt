@@ -60,10 +60,12 @@ class LinphoneSipEngine @Inject constructor(
         val manager = connectivity ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             private var active: Network? = manager.activeNetwork
+            private var handover = 0L
 
             override fun onLost(network: Network) {
                 if (observer !== this || active != network || c.defaultAccount != account) return
                 active = null
+                handover++
                 cancelRetry()
                 _state.value = _state.value.copy(registered = false)
             }
@@ -71,12 +73,14 @@ class LinphoneSipEngine @Inject constructor(
             override fun onAvailable(network: Network) {
                 if (observer !== this || active == network || c.defaultAccount != account) return
                 active = network
+                // A -> B -> A can otherwise execute two delayed refreshes for A.
+                val generation = ++handover
                 cancelRetry()
                 failures = 0
                 _state.value = _state.value.copy(registered = false)
                 // Let Linphone migrate its sockets. Refresh registration only, never redial.
                 main.postDelayed({
-                    if (observer === this && active == network && c.defaultAccount == account &&
+                    if (observer === this && generation == handover && active == network && c.defaultAccount == account &&
                         manager.activeNetwork == network && c.globalState == GlobalState.On) {
                         c.refreshRegisters()
                     }

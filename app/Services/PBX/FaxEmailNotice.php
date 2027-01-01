@@ -152,6 +152,7 @@ class FaxEmailNotice
                 if (!$address || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($current, $address))) {
                     break;
                 }
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($activeTenant->id, $current->id, 'fax_received', $id);
                 $state = $this->send($current, $id, $address, $activeInbox, $preference);
                 if ($state !== null) {
                     $counts[$state]++;

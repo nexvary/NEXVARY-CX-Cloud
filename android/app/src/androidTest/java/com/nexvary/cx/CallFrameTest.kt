@@ -37,7 +37,7 @@ class CallFrameTest {
             assertTrue(rect.bottom <= (height - maxOf(bottom, 64)).dp.toPx() + 1f)
             assertTrue(rect.height >= 55.dp.toPx())
         }
-        button.performClick()
+        button.performTouchInput { click(center) }
         rule.runOnIdle { assertTrue(ended) }
     }
 
@@ -107,7 +107,7 @@ class CallFrameTest {
         val bounds = button.fetchSemanticsNode().boundsInRoot
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         assertTrue(root.bottom - bounds.bottom >= with(rule.density) { 64.dp.toPx() } - 1f)
-        button.performClick()
+        button.performTouchInput { click(center) }
         rule.runOnIdle { assertTrue(ended) }
     }
 

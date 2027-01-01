@@ -57,6 +57,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
 // All routes require a valid Sanctum bearer token with the 'mobile' ability.
 // Privileged routes check explicit grants and the current account role.
 Route::prefix('mobile/v1')->name('mobile.')->middleware(['auth:sanctum', 'mobile.token:mobile'])->group(function () {
+    Route::post('/notifications/{topic}', \App\Http\Controllers\API\DeviceNotificationController::class)
+        ->whereIn('topic', ['billing', 'voicemail', 'fax'])->middleware(['nexvary.admin', 'throttle:45,1,mobile-notices:'])->name('notifications');
     // Server and service health
     Route::get('/status',       [MobileController::class, 'serverStatus'])->name('status');
     Route::get('/alerts',       [MobileController::class, 'alerts'])->middleware(RequireLocalPbx::class)->name('alerts');

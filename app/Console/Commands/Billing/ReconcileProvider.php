@@ -55,6 +55,10 @@ final class ReconcileProvider extends Command
 
             return self::INVALID;
         }
+        // Equivalent decimal spellings must identify the same statement revision.
+        $amount = static function (string $value): string {
+            return rtrim(rtrim(bcadd($value, '0', 6), '0'), '.');
+        };
         $rows = [];
         while (!$file->eof()) {
             $line = rtrim($file->fgets(), "\r\n");
@@ -70,7 +74,7 @@ final class ReconcileProvider extends Command
 
                 return self::INVALID;
             }
-            $rows[$uuid] = [(int) $row[1], $row[3], $row[4] ?? null];
+            $rows[$uuid] = [(int) $row[1], $amount($row[3]), $checkCosts ? $amount($row[4]) : null];
         }
         try {
             $result = app(ProviderReconciliation::class)->compare($owner, $day, $rows, $tariffs,

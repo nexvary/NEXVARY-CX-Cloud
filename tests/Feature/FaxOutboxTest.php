@@ -574,3 +574,16 @@ it('imports a private fax book atomically and queues the selected local line', f
     $this->delete($delete)->assertRedirect();
     $this->assertDatabaseCount('fax_contacts', 0);
 });
+
+it('commits a local mail claim with its fax job and fences a changed attachment on replay', function () {
+    $service = app(\App\Services\PBX\FaxOutbox::class);
+    $digest = hash('sha256', 'synthetic-mail-id');
+    $job = $service->queue($this->tenant, $this->admin, $this->extension->id, ($this->pdf)(), mailDigest: $digest);
+    $this->assertDatabaseHas('fax_mail_claims', ['job_id' => $job->id, 'digest' => $digest]);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'fax.job.queued', 'tenant_id' => $this->tenant->id]);
+    $changed = UploadedFile::fake()->createWithContent('changed.pdf', "%PDF-1.4\n% Changed\n");
+    expect(fn () => $service->queue($this->tenant, $this->admin, $this->extension->id, $changed, mailDigest: $digest))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    $this->assertDatabaseCount('pbx_fax_jobs', 1);
+    $this->assertDatabaseCount('fax_mail_claims', 1);
+});

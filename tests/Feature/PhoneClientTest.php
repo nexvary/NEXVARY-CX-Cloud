@@ -704,7 +704,7 @@ it('retains a sanitized provider status in call history without charging the cal
         ->assertDontSee('private.example.test')->assertDontSee($account->id);
     expect(app(\App\Services\Billing\BillingBudget::class)->reserved($account))->toBe('0.000000');
     $this->assertDatabaseCount('call_charges', 0);
-})->with([403, 404, 408, 480, 486, 488, 500, 502, 503, 504, 603]);
+})->with([400, 401, 403, 404, 407, 408, 410, 415, 480, 483, 484, 486, 487, 488, 500, 502, 503, 504, 600, 603, 606]);
 
 it('reconciles six reviewed calls against the ledger, phone and one 13-cent draft', function () use ($phoneJourney) {
     [$account, $rates, $admit, $uuid, $xml, $secret, $tenant, $preview] = $phoneJourney->call($this);

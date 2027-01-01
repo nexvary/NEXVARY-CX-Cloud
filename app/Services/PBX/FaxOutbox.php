@@ -29,7 +29,7 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0, ?string $mailDigest = null): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
         $notices = app(FaxEmailNotice::class);
@@ -80,13 +80,20 @@ class FaxOutbox
             if ($address) {
                 $job->report_fingerprint = $notices->reportToken($actor, $address);
             }
-            DB::transaction(function () use ($job, $temporary, $destination): void {
+            DB::transaction(function () use ($job, $temporary, $destination, $mailDigest): void {
                 // Serialize the final check and publication, not the conversion.
                 Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                if ($mailDigest !== null) {
+                    $inserted = DB::table('fax_mail_claims')->insertOrIgnore([
+                        'tenant_id' => $job->tenant_id, 'job_id' => $job->id, 'digest' => $mailDigest, 'created_at' => now(),
+                    ]);
+                    abort_unless($inserted, 409);
+                }
                 if ($this->duplicate($job)) {
                     throw ValidationException::withMessages(['document' => __('fax.duplicate')]);
                 }
                 $job->saveOrFail();
+                $this->auditState($job, 'queued');
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));
             });
 
@@ -102,6 +109,15 @@ class FaxOutbox
     }
 
     // Both publication and retry hold the tenant lock while testing and changing state.
+    private function auditState(PbxFaxJob $job, string $state): void
+    {
+        DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $job->tenant_id, 'user_id' => $job->actor_id,
+            'action' => 'fax.job.'.$state, 'created_at' => now(), 'updated_at' => now(),
+            'new_values' => json_encode(['job_id' => $job->id, 'attempt_id' => $job->call_uuid], JSON_THROW_ON_ERROR),
+        ]);
+    }
+
     private function duplicate(PbxFaxJob $job): bool
     {
         return PbxFaxJob::forTenant($job->tenant_id)
@@ -276,6 +292,11 @@ class FaxOutbox
             $result = ['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished)];
             if (PbxFaxJob::forTenant($tenant->id)->whereKey($job->id)->where('call_uuid', $job->call_uuid)
                 ->whereIn('state', [...$states, 'queued'])->update($result + ['available_at' => null, 'updated_at' => now()])) {
+                $this->auditState($job, $result['state']);
+                if ($job->actor_id) {
+                    $kind = !$delivered && is_int($pages) && $pages > 0 ? 'fax_partial' : 'fax_'.$result['state'];
+                    app(\App\Services\Notifications\DeviceOutbox::class)->publish($tenant->id, $job->actor_id, $kind, $job->call_uuid);
+                }
                 $code = (string) $variables->fax_result_code;
                 DB::table('fax_attempts')->where('tenant_id', $tenant->id)->where('job_id', $job->id)
                     ->where('call_uuid', $job->call_uuid)->update($result + [
