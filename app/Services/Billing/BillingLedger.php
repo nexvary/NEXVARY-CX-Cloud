@@ -4,6 +4,8 @@ namespace App\Services\Billing;
 
 use App\Models\BillingAccount;
 use App\Models\BillingLedgerEntry;
+use App\Models\Invoice;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use DomainException;
@@ -116,6 +118,58 @@ class BillingLedger
         });
     }
 
+    /** Explicit isolated enrollment only. Existing preview accounts never opt in implicitly. */
+    public function closeLabSubscription(string $tenant, string $id, string $period): ?Invoice
+    {
+        abort_unless(app()->environment('testing', 'local')
+            && config('nexvary.subscription_lab') === $tenant.'/'.$id, 403);
+
+        return DB::transaction(function () use ($tenant, $id, $period) {
+            $account = BillingAccount::forTenant($tenant)->where('enabled', true)->where('type', 'prepaid')
+                ->lockForUpdate()->findOrFail($id);
+            $owner = Tenant::findOrFail($tenant);
+            $month = app(PlanPreview::class)->renew($tenant, $id, $period);
+            $scale = app(CurrencyService::class)->minorUnits($month->currency);
+            $amount = app(CurrencyService::class)->format($month->amount, $month->currency, $scale);
+            $key = 'subscription/'.$period;
+            $previous = $account->ledgerEntries()->where('kind', 'subscription')->where('reason', $key)->first();
+            if ($previous) {
+                $bill = Invoice::where('billing_account_id', $id)->findOrFail($previous->operation_id);
+                abort_unless($this->reconcile($account)['status'] === 'balanced'
+                    && bccomp($bill->total, $amount, 6) === 0, 409);
+
+                return $bill;
+            }
+            if (bccomp($amount, '0', 6) === 0) {
+                return null;
+            }
+            // No implicit exemption. Unsupported invoice terms must block the entire transaction.
+            abort_if(isset($owner->settings[InvoiceDrafts::ADJUSTMENTS][$id])
+                || bccomp($owner->settings[InvoiceDrafts::TAX_SETTING][$id] ?? '0', '0', 6) !== 0, 409);
+            $available = bcsub($account->balance, app(BillingBudget::class)->reserved($account), 6);
+            if (bccomp($amount, '0', 6) < 0 || bccomp($available, $amount, 6) < 0
+                || !in_array($this->reconcile($account)['status'], ['balanced', 'uninitialized'], true)) {
+                throw new DomainException('Subscription cannot be funded.');
+            }
+            $start = \Carbon\CarbonImmutable::parse($period.'-01', $month->timezone);
+            $bill = Invoice::create([
+                'billing_account_id' => $id, 'invoice_number' => 'INV-'.Str::uuid(), 'status' => 'issued',
+                'currency' => $month->currency, 'minor_units' => $scale,
+                'period_from' => $start->toDateString(), 'period_to' => $start->endOfMonth()->toDateString(),
+                'subtotal' => $amount, 'total' => $amount, 'tax' => '0',
+                'line_items' => [['kind' => 'subscription', 'month' => $period, 'amount' => $amount,
+                    'seconds' => $month->active_seconds, 'timezone' => $month->timezone]],
+            ]);
+            $bill->forceFill(['due_date' => now($month->timezone)->toDateString()])->saveOrFail();
+            $this->post($account, 'subscription', bcsub('0', $amount, 6), ['operation_id' => $bill->id, 'reason' => $key]);
+            $entry = $account->ledgerEntries()->where('operation_id', $bill->id)->sole();
+            DB::table('billing_invoice_entries')->insert(['invoice_id' => $bill->id, 'billing_ledger_entry_id' => $entry->id]);
+            abort_unless($this->reconcile($account)['status'] === 'balanced', 409);
+
+            return $bill;
+        }, 3);
+    }
+
     public function reconcile(BillingAccount $account): array
     {
         // The audit checks all rows for the account, including misattributed tenants.
@@ -161,6 +215,12 @@ class BillingLedger
                 && ($entry->kind === 'call_debit') === ($entry->call_uuid !== null)
                 && match ($entry->kind) {
                     'opening' => true,
+                    'subscription' => $entry->operation_id !== null && bccomp($entry->amount, '0', 6) < 0
+                        && DB::table('billing_invoice_entries as l')->join('invoices as i', 'l.invoice_id', '=', 'i.id')
+                            ->where('l.billing_ledger_entry_id', $entry->id)->where('i.id', $entry->operation_id)
+                            ->where('i.billing_account_id', $account->id)->where('i.currency', $account->currency)
+                            ->where('i.line_items->0->kind', 'subscription')
+                            ->where('i.total', bcsub('0', $entry->amount, 6))->exists(),
                     'adjustment' => $entry->operation_id !== null && bccomp($entry->amount, '0', 6) !== 0,
                     // The unique reverses_id constraint also prevents a second reversal.
                     'reversal' => $entry->original_refund === null && $entry->original_kind === 'adjustment' && $entry->original_operation !== null

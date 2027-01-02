@@ -13,6 +13,7 @@ interface CallRecord {
   direction: 'inbound' | 'outbound' | 'internal';
   duration_seconds: number;
   hangup_cause: string;
+  sipFailure?: number;
   started_at: string;
   answered_at: string | null;
 }
@@ -30,6 +31,22 @@ function duration(seconds: number) {
   const minutes = Math.floor((seconds % 3600) / 60);
   const remainder = String(seconds % 60).padStart(2, '0');
   return hours ? [hours, String(minutes).padStart(2, '0'), remainder].join(':') : [minutes, remainder].join(':');
+}
+
+function reason(code: number, ar: boolean): string {
+  const labels: Record<number, [string, string]> = {
+    400: ['طلب غير صالح', 'Invalid request'], 401: ['فشل التحقق', 'Authentication failed'],
+    403: ['رفض إنشاء المكالمة', 'Call setup refused'], 404: ['الوجهة غير موجودة', 'Destination not found'],
+    407: ['فشل التحقق', 'Authentication failed'], 408: ['انتهت المهلة', 'Setup timed out'],
+    410: ['لم تعد الوجهة متاحة', 'Destination gone'], 415: ['وسائط غير مدعومة', 'Unsupported media type'],
+    480: ['الوجهة غير متاحة', 'Temporarily unavailable'], 483: ['تجاوز حد التحويلات', 'Too many hops'],
+    484: ['الرقم غير مكتمل', 'Incomplete number'], 486: ['مشغول', 'Busy'],
+    487: ['انتهى الطلب قبل الرد', 'Request terminated'], 488: ['رفض إعدادات الوسائط', 'Media offer rejected'],
+    500: ['خطأ في الخادم', 'Server error'], 502: ['رد بوابة غير صالح', 'Invalid gateway response'],
+    503: ['الخدمة غير متاحة', 'Service unavailable'], 504: ['انتهت مهلة الخادم', 'Server timeout'],
+    600: ['مشغول', 'Busy'], 603: ['رفض الطرف الآخر', 'Declined'], 606: ['رفض الوسائط', 'Media rejected'],
+  };
+  return (labels[code]?.[ar ? 0 : 1] ?? (ar ? 'فشل الاتصال' : 'Call failed')) + ' · SIP ' + code;
 }
 
 export default function Records({ records, filters }: Props) {
@@ -113,7 +130,7 @@ export default function Records({ records, filters }: Props) {
                     </td>
                     <td><bdi dir="ltr" className="font-mono">{record.destination_number}</bdi></td>
                     <td><bdi dir="ltr" className="font-mono">{duration(record.duration_seconds)}</bdi></td>
-                    <td>{!record.answered_at ? <span className="nx-badge nx-badge-red">{t('call_records.missed')}</span>
+                    <td>{!record.answered_at ? <span className="nx-badge nx-badge-red">{record.sipFailure ? reason(record.sipFailure, i18n.language.startsWith('ar')) : t('call_records.missed')}</span>
                       : record.hangup_cause === 'NORMAL_CLEARING' ? <span className="nx-badge nx-badge-green">{t('call_records.answered')}</span>
                       : <bdi className="nx-badge nx-badge-yellow">{record.hangup_cause}</bdi>}</td>
                     <td><time dateTime={record.started_at}>{date.format(new Date(record.started_at))}</time></td>

@@ -18,10 +18,12 @@ const val HOME = "https://cx.erthi.org"
 @Serializable class Directory(val lines: List<Line>)
 @Serializable data class Target(val number: String, val mode: String, val flexible: Boolean? = null, val privacy: Boolean? = null)
 @Serializable data class Preview(val target: String, val label: String, val id: String, val dial: String? = null, val route: String? = null, val estimate: String? = null, val privacy: Boolean = false,
-    val minimumSeconds: Int? = null, val incrementSeconds: Int? = null, val tariffReview: String? = null, val holdEstimate: String? = null)
+    val minimumSeconds: Int? = null, val incrementSeconds: Int? = null, val tariffReview: String? = null, val holdEstimate: String? = null,
+    val affordableSeconds: Int? = null)
 
 internal fun Preview.checkedDial(request: Target): String? {
     if (privacy != (request.privacy == true) || (privacy && route?.matches(Regex("[a-f0-9-]{36}")) != true)) return null
+    if (affordableSeconds != null && (affordableSeconds !in 1..86400 || holdEstimate.isNullOrBlank())) return null
     if (target != request.number) return null
     val actual = dial ?: target
     if (request.mode == "internal") return actual.takeIf { it == target && validNumber(it, false) }

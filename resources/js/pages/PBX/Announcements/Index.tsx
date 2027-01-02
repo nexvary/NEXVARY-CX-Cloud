@@ -1,5 +1,6 @@
+import { capture, wave } from './capture';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 
@@ -17,12 +18,53 @@ export default function AnnouncementsIndex({ announcements, available }: {
   const { data, errors, setData, post, processing, reset } = useForm<{name: string; audio: File | null}>({
     name: '', audio: null,
   });
+  const ar = i18n.language.startsWith('ar');
+  const control = useRef<AbortController>();
+  const [busy, setBusy] = useState(false);
+  const [stop, setStop] = useState<() => void>();
+  const [failed, setFailed] = useState(false);
+  const preview = useRef<HTMLAudioElement>(null);
+  const [raw, setRaw] = useState<Float32Array>();
+  useEffect(() => () => control.current?.abort(), []);
+  useEffect(() => {
+    const player = preview.current;
+    if (!player || !data.audio) return;
+    const url = URL.createObjectURL(data.audio);
+    player.src = url;
+    return () => {
+      player.pause();
+      player.removeAttribute('src');
+      URL.revokeObjectURL(url);
+    };
+  }, [data.audio]);
+
+  async function record() {
+    const session = new AbortController();
+    control.current = session;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const pcm = await capture(session.signal, end => setStop(() => end));
+      session.signal.throwIfAborted();
+      const file = wave(pcm, 0, pcm.length);
+      if (upload.current) upload.current.value = '';
+      setData('audio', file);
+      setRaw(pcm);
+    } catch {
+      if (!session.signal.aborted) setFailed(true);
+    } finally {
+      if (!session.signal.aborted) { setBusy(false); setStop(undefined); }
+    }
+  }
+
   const formatSeconds = new Intl.NumberFormat(i18n.language, {maximumFractionDigits: 1});
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy || !data.audio) return;
     post('/pbx/announcements', { preserveScroll: true, onSuccess: () => {
       reset();
+      setRaw(undefined);
       if (upload.current) upload.current.value = '';
     } });
   }
@@ -42,11 +84,20 @@ export default function AnnouncementsIndex({ announcements, available }: {
           <div>
             <label htmlFor="announcement-audio" className="block">{t('announcements.file')}</label>
             <input id="announcement-audio" className="nx-input" type="file" accept=".wav,audio/wav"
-              ref={upload} required aria-describedby="announcement-format" onChange={event => setData('audio', event.target.files?.[0] ?? null)} />
+              ref={upload} disabled={busy || processing} required={!data.audio} aria-describedby="announcement-format" onChange={event => { setRaw(undefined); setData('audio', event.target.files?.[0] ?? null); }} />
             <p id="announcement-format" className="text-sm text-nx-secondary">{t('announcements.format')}</p>
             {errors.audio && <p role="alert">{errors.audio}</p>}
           </div>
-          <button type="submit" className="nx-btn-primary" disabled={processing}>{t('announcements.upload')}</button>
+          <button type="button" className="nx-btn-secondary" disabled={processing || (busy && !stop)} onClick={stop ?? record}>
+            {stop ? (ar ? 'إيقاف التسجيل' : 'Stop recording') : (ar ? 'تسجيل ترحيب جديد' : 'Record a greeting')}
+          </button>
+          {failed && <p role="alert">{ar ? 'تعذر التسجيل. تحقق من إذن الميكروفون.' : 'Recording failed. Check microphone permission.'}</p>}
+          {raw && <label className="block">{ar ? 'نهاية المقطع' : 'Trim end'}
+            <input type="range" min={1} max={raw.length} value={data.audio ? (data.audio.size-44)/2 : raw.length}
+              disabled={busy || processing} onChange={e => setData('audio', wave(raw, 0, Number(e.target.value)))} />
+          </label>}
+          {data.audio && <audio ref={preview} controls preload="metadata" />}
+          <button type="submit" className="nx-btn-primary" disabled={processing || busy}>{t('announcements.upload')}</button>
         </form> : <p role="status" className="nx-card p-4">{t('announcements.unavailable')}</p>}
         {announcements.data.length === 0 && <p className="nx-card p-4">{t('announcements.empty')}</p>}
         <ul className="space-y-3">

@@ -30,8 +30,15 @@ it('prices delayed calls at the winning UTC tariff version and preserves the cha
     $this->artisan($command, ['--preview' => true, 'start' => '2026-12-06T23:59',
         '--end' => '2026-12-07T09:00'] + $terms)->assertFailed();
     $this->assertDatabaseCount('billing_rate_versions', 0);
-    $this->artisan($command, $terms)->assertSuccessful();
+    $audit = DB::table('audit_logs')->where('action', 'billing.rates.schedule');
+    expect($audit->count())->toBe(0);
+    $this->artisan($command, ['--reason' => 'Window revision'] + $terms)->assertSuccessful();
     $id = DB::table('billing_rate_versions')->sole()->id;
+    $receipt = json_decode($audit->sole()->new_values, true, flags: JSON_THROW_ON_ERROR);
+    expect($receipt['reason'])->toBe('Window revision')
+        ->and(hash('sha256', $receipt['snapshot']))->toBe($receipt['sha256'])
+        ->and(json_decode($receipt['snapshot'], true)['id'])->toBe($id)
+        ->and($receipt['comparison'])->not->toBeEmpty();
     $this->artisan($command, ['--from' => '16:59'] + $terms)->assertFailed();
     $this->artisan($command, ['currency' => 'USD'] + $terms)->assertFailed();
     $this->artisan($command, ['start' => '2026-11-01T09:00'] + $terms)->assertFailed();

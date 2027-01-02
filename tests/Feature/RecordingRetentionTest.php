@@ -257,6 +257,7 @@ it('seals completed audio, restores it with the application key and rejects swap
     $sealed = file_get_contents($path);
     expect($sealed)->toStartWith("NXREC01\n")->not->toContain('RIFF');
     expect($call->refresh()->recording_sealed_at)->not->toBeNull();
+    expect($call->recording_key_id)->toMatch("/^[a-f0-9]{32}$/")->and($call->toArray())->not->toHaveKey("recording_key_id");
     $media = route('call_center.recordings.media', $call);
     $this->actingAs($this->foreignOwner)->get($media)->assertNotFound();
     $this->actingAs($this->staff)->get($media)->assertForbidden();
@@ -281,6 +282,15 @@ it('withholds decodable audio until the call ends and recovers a seal interrupte
     $this->artisan('nexvary:pbx:seal-recordings')->assertSuccessful();
     expect(file_get_contents($path))->toBe($original);
     $call->forceFill(['ended_at' => now()->subDay()])->save();
+    $lock = fopen($path, 'rb');
+    try {
+        expect(flock($lock, LOCK_EX | LOCK_NB))->toBeTrue();
+        expect(fn () => app(\App\Services\PBX\RecordingVault::class)->seal($call, $path))
+            ->toThrow(RuntimeException::class, 'Recording not ready');
+        expect(file_get_contents($path))->toBe($original);
+    } finally {
+        fclose($lock);
+    }
     // The atomic replacement succeeded, but the database transaction did not commit.
     app(\App\Services\PBX\RecordingVault::class)->seal($call, $path);
     $cipher = file_get_contents($path);
@@ -359,4 +369,52 @@ if (getenv('CX_CAPTURE_DIR')) {
         }
         expect($crossings)->toBeBetween(1850, 2150);
     })->with([['pcm.wav', 'pcm_s16le'], ['mulaw.wav', 'pcm_mulaw']]);
+}
+
+if (getenv('CX_MINIO_ISOLATED') === 'yes') {
+    it('recovers encrypted replica after outage and retries retention only after storage returns', function () {
+        $service = app(\App\Services\PBX\RecordingService::class);
+        $call = ($this->makeRecording)($this->tenant, 1);
+        $path = $call->recording_path;
+        $original = hash_file('sha256', $path);
+        $service->seal($call);
+        $sealed = hash_file('sha256', $path);
+        $signal = function (string $state) {
+            $dir = getenv('CX_MINIO_RUN');
+            file_put_contents("$dir/$state", '');
+            for ($i = 0; $i < 200; $i++) {
+                if (file_exists("$dir/$state.ok")) {
+                    return;
+                }
+                usleep(100000);
+            }
+            throw new RuntimeException('MinIO harness timeout');
+        };
+        $signal('down');
+        expect(fn () => $service->replicate($call))->toThrow(RuntimeException::class);
+        expect($call->refresh()->replica_verified_at)->toBeNull()->and(hash_file('sha256', $path))->toBe($sealed);
+        $signal('up');
+        $this->artisan('nexvary:pbx:lab-replica', ['tenant' => $call->tenant_id, 'uuid' => $call->uuid])->assertSuccessful();
+        expect($call->refresh()->replica_verified_at)->not->toBeNull()->and($call->sealed_replica_sha256)->toBe($sealed);
+        $service->replicate($call);
+        unlink($path);
+        $password = config('nexvary.recording_lab.password');
+        config(['nexvary.recording_lab.password' => str_repeat('x', 32)]);
+        expect(fn () => $service->replicate($call, true))->toThrow(RuntimeException::class);
+        expect(file_exists($path))->toBeFalse();
+        config(['nexvary.recording_lab.password' => $password]);
+        $service->replicate($call, true);
+        expect(hash_file('sha256', $path))->toBe($sealed);
+        $this->actingAs($this->foreignOwner)->get(route('call_center.recordings.media', $call))->assertNotFound();
+        $media = $service->pathForPlayback($call);
+        expect(hash_file('sha256', $media))->toBe($original);
+        $service->saveRetention($this->tenant, 30);
+        $this->travel(31)->days();
+        $deletion = $service->requestDeletion($this->tenant->id, $call->id, null);
+        $signal('stop');
+        expect($service->completeDeletion($deletion))->toBeFalse()->and(is_file($path))->toBeTrue();
+        $signal('restart');
+        expect($service->completeDeletion($deletion))->toBeTrue()->and(file_exists($path))->toBeFalse();
+        expect(fn () => app(\App\Services\PBX\RecordingReplica::class)->restore($call, $path))->toThrow(RuntimeException::class);
+    });
 }

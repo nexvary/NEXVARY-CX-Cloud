@@ -1,7 +1,11 @@
 """TLS termination for the disposable FreeSWITCH admission and CDR callbacks."""
 
+import os
+import re
 import ssl
 import sys
+import tempfile
+import time
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +30,26 @@ class CallbackProxy(BaseHTTPRequestHandler):
         data = self.rfile.read(length)
         replay = False
         if path == '/webhooks/freeswitch/cdr':
+            capture_dir = os.environ.get('QA_CDR_CAPTURE_DIR')
+            uuid = re.search(rb'<uuid>\s*([0-9a-fA-F-]{36})\s*</uuid>', data)
+            if capture_dir and uuid:
+                target = Path(capture_dir) / f'{uuid.group(1).decode("ascii")}.cdr.xml'
+                with tempfile.NamedTemporaryFile(dir=capture_dir, prefix='.cdr-', delete=False) as captured:
+                    captured.write(data)
+                    captured_path = Path(captured.name)
+                os.chmod(captured_path, 0o600)
+                os.replace(captured_path, target)
+                marker = target.with_suffix('.delay')
+                if marker.exists():
+                    # Only the explicitly selected lab UUID is delayed.
+                    time.sleep(2)
+                    marker.with_suffix('.delivered').touch()
+                if target.with_suffix('.defer').exists():
+                    (control / 'suppliers-deferred').touch()
+                    # Keep the exact body for authenticated redelivery in the
+                    # chosen order. Never acknowledge a pending CDR as posted.
+                    self.send_error(503)
+                    return
             with control_lock:
                 target = control / 'interrupted-uuid'
                 if target.is_file() and b'<uuid>' + target.read_bytes() + b'</uuid>' in data:

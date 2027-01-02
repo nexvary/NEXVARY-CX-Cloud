@@ -2,6 +2,7 @@ package com.nexvary.cx
 
 import com.nexvary.cx.phone.previewFailure
 import com.nexvary.cx.phone.sipFailure
+import com.nexvary.cx.phone.localizedHangupCause
 import com.nexvary.cx.phone.revokeAfterDirectoryFailure
 import com.nexvary.cx.sip.ReviewedLine
 import org.junit.Assert.*
@@ -27,7 +28,7 @@ class PhoneFailureTest {
     }
 
     @Test fun mapsEveryReviewedStatusWithoutLeakingUntrustedTraceData() {
-        val codes = listOf(403, 404, 408, 480, 486, 487, 488, 500, 502, 503, 603)
+        val codes = listOf(403, 404, 408, 480, 486, 487, 488, 500, 502, 503, 504, 603)
         for (ar in listOf(false, true)) {
             val labels = codes.map {
                 val label = sipFailure(it, "unsafe-trace", ar)
@@ -102,5 +103,19 @@ class PhoneFailureTest {
         }
         assertFalse(sipFailure(403, id, false).contains("No public retry"))
         assertTrue(sipFailure(403, id, false, true).contains("No public retry"))
+    }
+
+    @Test fun cdrHangupCausesAreLocalizedAndUnknownValuesAreNotShownRaw() {
+        val cases = listOf(
+            "SUBSCRIBER_ABSENT" to ("المشترك غير متاح." to "The subscriber is unavailable."),
+            "INVALID_NUMBER_FORMAT" to ("صيغة الرقم غير صالحة." to "The number format is invalid."),
+            "NO_ROUTE_DESTINATION" to ("لا يوجد مسار إلى الوجهة." to "No route is available to the destination."),
+            "GATEWAY_DOWN" to ("تعذر الوصول إلى بوابة الاتصال." to "The calling gateway is unavailable.")
+        )
+        for ((cause, labels) in cases) {
+            assertEquals(labels.first, localizedHangupCause(cause, true))
+            assertEquals(labels.second, localizedHangupCause(cause, false))
+        }
+        assertEquals("The call could not be completed.", localizedHangupCause("PRIVATE_PROVIDER_TEXT", false))
     }
 }

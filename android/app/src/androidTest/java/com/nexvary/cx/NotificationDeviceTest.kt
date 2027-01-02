@@ -24,12 +24,16 @@ class NotificationDeviceTest {
             error("Unexpected notification state for $channel")
         }
         try {
-            context.deliverBalanceAlert { false }
+            val generation = java.util.UUID.randomUUID().toString()
+            check(!context.notifyLowBalanceOnce(generation) { false })
             await("prepaid_balance", false)
-            context.deliverBalanceAlert { true }
+            check(context.notifyLowBalanceOnce(generation) { true })
             check(await("prepaid_balance", true)?.visibility == Notification.VISIBILITY_SECRET)
             context.clearBalanceAlert()
             await("prepaid_balance", false)
+            check(!context.notifyLowBalanceOnce(generation) { true })
+            check(context.notifyLowBalanceOnce(java.util.UUID.randomUUID().toString()) { true })
+            context.clearBalanceAlert()
             SipCallService.ring(context)
             check(await("sip_ring", true)?.category == Notification.CATEGORY_CALL)
             SipCallService.dismissIncoming(context)

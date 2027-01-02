@@ -45,7 +45,13 @@ it('rechecks grants, retries temporary SMTP replies, stops permanent failures an
         $sink->setTimeout(20)->start();
         try {
             expect($sink->waitUntil(fn ($type, $text) => $type === 'out' && str_contains($text, "\n")))->toBeTrue();
-            $result = $service->deliver($id, (int) $sink->getOutput());
+            if ($expected === 'sent') {
+                expect($service->dispatchDue((int) $sink->getOutput()))->toBe(['sent' => 1])
+                    ->and($service->dispatchDue((int) $sink->getOutput()))->toBe([]);
+                $result = DB::table('invoice_mail_outbox')->where('id', $id)->value('state');
+            } else {
+                $result = $service->deliver($id, (int) $sink->getOutput());
+            }
             expect($sink->wait())->toBe(0, $sink->getErrorOutput());
             expect($result)->toBe($expected);
             if ($smtp === '250') {
@@ -59,6 +65,7 @@ it('rechecks grants, retries temporary SMTP replies, stops permanent failures an
     expect($queue())->toBe($id);
     $deliver($id, '451', 'retry');
     expect($service->deliver($id, 1025))->toBe('idle');
+    expect($service->dispatchDue(1025))->toBe([]);
     $this->travel(2)->minutes();
     $deliver($id, '250', 'sent');
     expect($service->deliver($id, 1025))->toBe('idle');

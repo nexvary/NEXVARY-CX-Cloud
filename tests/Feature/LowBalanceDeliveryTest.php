@@ -83,3 +83,77 @@ it('withholds pending notifications after revocation, recovery and account disab
     $send($b, "$two/receive")->assertNotFound();
     $this->assertDatabaseMissing('billing_alert_receipts', ['state' => 'offered']);
 });
+it('refuses acknowledgement after the offered device loses its token', function () {
+    ($this->postDelta)('-6');
+    $send = $this->receiver;
+    $a = ($this->device)('revoked-after-offer');
+    $b = ($this->device)('eligible');
+    $one = $send($a, 'claim')->assertOk()->json('lease');
+    $event = $send($a, "$one/receive")->assertOk()->json('event');
+    $a->accessToken->delete();
+    $send($a, "$one/result", ['state' => 'acknowledged'])->assertUnauthorized();
+    $send($b, "$one/result", ['state' => 'acknowledged'])->assertNotFound();
+    $two = $send($b, 'claim')->assertOk()->json('lease');
+    $send($b, "$two/receive")->assertOk()->assertJsonPath('event', $event);
+    $send($b, "$two/result", ['state' => 'acknowledged'])->assertOk();
+    $this->assertDatabaseMissing('billing_alert_receipts', ['id' => $one, 'state' => 'acknowledged']);
+});
+
+it('scopes opt-in outbox events, backs off, and revokes one device mid-delivery', function () {
+    $a = ($this->device)('one');
+    $b = ($this->device)('two');
+    $send = function ($device, $action, $event = null, $topic = 'billing') {
+        auth()->forgetGuards();
+
+        return $this->withToken($device->plainTextToken)->postJson('/api/mobile/v1/notifications/'.$topic, array_filter(compact('action', 'event')));
+    };
+    $send($a, 'subscribe', null, 'fax')->assertForbidden();
+    foreach ([$a, $b] as $device) {
+        $send($device, 'subscribe')->assertOk();
+    }
+    ($this->postDelta)('-6');
+    $publish = app(\App\Services\Notifications\DeviceOutbox::class);
+    $publish->publish($this->tenant->id, null, 'low_balance', DB::table('billing_alerts')->value('id'));
+    $publish->publish((string) Str::uuid(), null, 'low_balance', (string) Str::uuid());
+    $this->assertDatabaseCount('device_outbox', 2);
+    $payload = $send($a, 'poll')->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json();
+    expect(array_keys($payload))->toBe(['event', 'kind'])->and($payload['kind'])->toBe('low_balance');
+    $send($b, 'poll')->assertExactJson($payload);
+    $send($b, 'revoke')->assertOk();
+    $send($b, 'ack', $payload['event'])->assertForbidden();
+    $send($a, 'poll')->assertExactJson(['event' => null]);
+    $this->travel(31)->seconds();
+    $send($a, 'poll')->assertExactJson($payload);
+    $this->travel(31)->seconds();
+    $send($a, 'poll')->assertExactJson(['event' => null]);
+    $send($a, 'ack', $payload['event'])->assertOk();
+    $send($a, 'ack', $payload['event'])->assertOk();
+    $this->assertDatabaseHas('device_outbox', ['state' => 'acknowledged', 'attempts' => 2]);
+    $this->assertDatabaseHas('device_outbox', ['state' => 'revoked', 'attempts' => 1]);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'notification.revoke']);
+});
+
+it('withdraws stale offers on recharge and retires the outbox with a revoked installation', function () {
+    $target = ($this->device)('device-target');
+    $manager = $this->owner->createToken('device-manager', ['mobile', 'mobile.devices.manage'], now()->addHour());
+    $url = '/api/mobile/v1/notifications/billing';
+    $post = function ($action) use ($target, $url) {
+        auth()->forgetGuards();
+
+        return $this->withToken($target->plainTextToken)->postJson($url, compact('action'));
+    };
+    $post('subscribe')->assertOk();
+    ($this->postDelta)('-6');
+    $first = $post('poll')->assertOk()->json('event');
+    ($this->postDelta)('2');
+    $this->travel(31)->seconds();
+    $post('poll')->assertExactJson(['event' => null]);
+    $this->assertDatabaseHas('device_outbox', ['event_id' => $first, 'state' => 'resolved']);
+    ($this->postDelta)('-1');
+    $next = $post('poll')->assertOk()->json('event');
+    expect($next)->not->toBe($first);
+    auth()->forgetGuards();
+    $this->withToken($manager->plainTextToken)->deleteJson('/api/mobile/v1/devices/'.$target->accessToken->id)->assertOk();
+    $this->assertDatabaseHas('device_outbox', ['event_id' => $next, 'state' => 'revoked']);
+    $post('poll')->assertUnauthorized();
+});

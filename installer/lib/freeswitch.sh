@@ -17,6 +17,9 @@ set -euo pipefail
 readonly NX_FS_VERSION_MIN='1.10'
 readonly NX_FS_BUILD_VERSION='v1.10.11'
 readonly NX_FS_SOURCE_REVISION='f24064f7c9c2b939226712d3f498c17931386589'
+readonly NX_FS_VM_PATCH_SHA256='6ab992f0144f8f88066cb0983298302324306bd329f2732bd4403b14d54d96c7'
+readonly NX_FS_PATCHED_IVR_SHA256='d6c00b92f583ea7e6b1835471f3c265dd1f2cb2d8197e5c94ff03918f0078d44'
+readonly NX_FS_PATCHED_VM_SHA256='ec161b3b3d003d765d45f80774523932ba5ae6bca283986fa074a4068ad4da87'
 readonly NX_FS_HOLD_PATCH_SHA256='ce4fad64ec47046d9da5602ac2d78fab9b174273665182115afd1840b6928005'
 readonly NX_FS_PATCHED_MEDIA_SHA256='9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e'
 readonly NX_FS_PGSQL_PATCH_SHA256='474118a53b38ead60139a78dff39b22c9dbbf6ab6ebf89679f660d9494a276c0'
@@ -31,8 +34,8 @@ readonly NX_FS_SOFIA_SHA256='0683c6a08750bd89780d8679c504b67b4c54de2e03beb62ae32
 readonly NX_FS_PCRE_SHA256='4dae6fdcd2bb0bb6c37b5f97c33c2be954da743985369cddac3546e3218bffb8'
 readonly NX_FS_VOICE_ARCHIVE='freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz'
 readonly NX_FS_MOH_ARCHIVE='freeswitch-sounds-music-8000-1.0.52.tar.gz'
-readonly NX_FS_VOICE_SHA256='24a2baad88696169950c84cafc236124b2bfa63114c7c8ac7d330fd980c8db05'
-readonly NX_FS_MOH_SHA256='2491dcb92a69c629b03ea070d2483908a52e2c530dd77791f49a45a4d70aaa07'
+readonly NX_FS_VOICE_SHA256='57403f57887e9ad0b61a8c940a81eac8a84dea075a236c03e0cc6406f2ed0c36'
+readonly NX_FS_MOH_SHA256='6cbf7147f50bb855c4cb2012669f3c4fa89e60cf80a91ce8080121fe8a34fdde'
 readonly NX_FS_INSTALL_PREFIX='/usr/local/freeswitch'
 readonly NX_FS_DEPENDENCY_PREFIX='/usr/local/freeswitch-dependencies'
 readonly NX_FS_ESL_PORT=8021
@@ -159,7 +162,14 @@ nx_apply_freeswitch_patches() {
   if git -C "$source_dir" diff --quiet HEAD -- "$gcc_header"; then
     git -C "$source_dir" apply "$gcc_patch" || return 1
   fi
-  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$gcc_header"$'\n'"$pgsql"$'\n'src/switch_core_media.c ]] ||
+  local vm=src/mod/applications/mod_voicemail/mod_voicemail.c ivr=src/switch_ivr_play_say.c
+  local vm_patch="$installer_dir/patches/voicemail-frame-budget.patch"
+  printf '%s  %s\n' "$NX_FS_VM_PATCH_SHA256" "$vm_patch" | sha256sum -c --strict - || return 1
+  if git -C "$source_dir" diff --quiet HEAD -- "$vm" "$ivr"; then
+    git -C "$source_dir" apply "$vm_patch" || return 1
+  fi
+  printf '%s  %s\n' "$NX_FS_PATCHED_IVR_SHA256" "$source_dir/$ivr" "$NX_FS_PATCHED_VM_SHA256" "$source_dir/$vm" | sha256sum -c --strict - || return 1
+  if [[ "$(git -C "$source_dir" diff --name-only HEAD --)" != "$gcc_header"$'\n'"$vm"$'\n'"$pgsql"$'\n'src/switch_core_media.c$'\n'"$ivr" ]] ||
      ! read -r gcc_digest _ < <(sha256sum "$source_dir/$gcc_header") ||
      [[ "$gcc_digest" != "$NX_FS_PATCHED_GCC14_SHA256" ]] ||
      ! read -r media_digest _ < <(sha256sum "$source_dir/src/switch_core_media.c") ||
@@ -170,7 +180,7 @@ nx_apply_freeswitch_patches() {
     return 1
   fi
 
-  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with hold, PostgreSQL and GCC 14 test patches"
+  nx_ok "FreeSWITCH source $NX_FS_SOURCE_REVISION verified with voicemail, hold, PostgreSQL and GCC 14 test patches"
 }
 
 nx_stage_freeswitch_module_manifest() {

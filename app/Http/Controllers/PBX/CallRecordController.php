@@ -65,7 +65,15 @@ class CallRecordController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('CallCenter/Records', [
-            'records' => $this->filteredRecords($request)->paginate(50),
+            'records' => $this->filteredRecords($request)->paginate(50)->through(function (CallRecord $call) {
+                $record = $call->toArray();
+                $code = (int) $call->sip_failure;
+                if ($call->direction === 'outbound' && $call->ended_at && ! $call->answered_at && $code >= 400 && $code <= 699) {
+                    $record['sipFailure'] = $code;
+                }
+
+                return $record;
+            }),
             'filters' => $request->only(['search', 'date_from', 'date_to']),
         ]);
     }

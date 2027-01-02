@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import AppLayout from '@/layouts/AppLayout';
 import type { Message } from './Messages';
 
-export default function Shared({ boxes, selected, manage, messages }: {
+export default function Shared({ forwarded = [], boxes, selected, manage, messages }: {
+  forwarded?: string[];
   boxes: { id: string; number: string }[]; selected: string | null; manage: boolean; messages: Message[];
 }) {
   const { t, i18n } = useTranslation();
@@ -21,9 +22,10 @@ export default function Shared({ boxes, selected, manage, messages }: {
         {t('voicemail.box', { extension: box.number })}
       </Link>)}
       {selected && !messages.length && <p>{t('voicemail.no_messages')}</p>}
-      {messages.map(message => {
+      {messages.slice().sort((a,b) => Number(forwarded.includes(b.id)) - Number(forwarded.includes(a.id))).map(message => {
         const url = '/shared-voicemail/' + selected + '/' + message.id;
         return <article key={message.id} className="nx-card space-y-3 p-4">
+          {forwarded.includes(message.id) && <strong>{ar ? 'مُعاد توجيهها إليك' : 'Forwarded to you'}</strong>}
           <p><bdi>{message.caller_name || message.caller_number || t('voicemail.unknown_caller')}</bdi> · {names[message.folder]}</p>
           <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(i18n.language)}</time>
           <audio controls preload="none" src={url + '/audio'} className="w-full" />

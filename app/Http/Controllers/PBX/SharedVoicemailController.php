@@ -50,6 +50,43 @@ final class SharedVoicemailController
         return back();
     }
 
+    /** A revocable inbox reference. The audio stays under the source mailbox retention policy. */
+    public function forward(Request $request, string $box, string $msg, VoicemailMailbox $service): Response
+    {
+        $data = $request->validate(['email' => 'required|email|max:254', 'revision' => 'required|string|size:64']);
+        $id = TenantContext::id($request, __('voicemail.tenant'));
+        DB::transaction(function () use ($id, $request, $box, $msg, $data, $service) {
+            $tenant = Tenant::where('status', 'active')->lockForUpdate()->findOrFail($id);
+            $line = Extension::forTenant($id)->whereNull('deleted_at')->where('voicemail_enabled', true)
+                ->where('enabled', true)->lockForUpdate()->findOrFail($box);
+            $member = User::where('tenant_id', $id)->where('email', $data['email'])->where('active', true)
+                ->lockForUpdate()->first();
+            $settings = $tenant->settings ?? [];
+            $grant = $member ? ($settings[self::SHARES][$member->id][$box] ?? []) : [];
+            if (! in_array($grant['access'] ?? null, ['listen', 'manage'], true)
+                || ! hash_equals($line->phoneScope(), $grant['scope'] ?? '')) {
+                throw ValidationException::withMessages(['email' => __('validation.exists', ['attribute' => 'email'])]);
+            }
+            $message = collect($service->messages($tenant, $line))->firstWhere('id', $msg);
+            abort_unless($message && $message['folder'] !== 'trash'
+                && hash_equals($message['revision'], $data['revision']), 409);
+            if (isset($grant['forwarded'][$msg])) {
+                return;
+            }
+            abort_if(count($grant['forwarded'] ?? []) >= 100, 409);
+            $settings[self::SHARES][$member->id][$box]['forwarded'][$msg] = now()->toIso8601String();
+            $tenant->update(['settings' => $settings]);
+            DB::table('audit_logs')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $id, 'user_id' => $request->user()->id,
+                'action' => 'voicemail.forward',
+                'new_values' => json_encode(['box' => $box, 'member' => $member->id, 'message' => $msg], JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        });
+
+        return back();
+    }
+
     private function access(Request $request, ?string $box = null): array
     {
         $actor = $request->user();
@@ -69,10 +106,15 @@ final class SharedVoicemailController
     public function index(Request $request, VoicemailMailbox $service, ?string $box = null): Response
     {
         [$tenant, $boxes, $manage] = $this->access($request, $box);
+        $messages = $box ? $service->messages($tenant, $boxes->sole()) : [];
+        $forwarded = $tenant->settings[self::SHARES][$request->user()->id][$box]['forwarded'] ?? [];
+        $visible = collect($messages)->reject(fn ($item) => $item['folder'] === 'trash')->pluck('id')->all();
+
         return Inertia::render('PBX/Voicemail/Shared', [
             'boxes' => $boxes->map(fn ($entry) => $entry->only(['id', 'number'])),
             'selected' => $box, 'manage' => $manage,
-            'messages' => $box ? $service->messages($tenant, $boxes->sole()) : [],
+            'messages' => $messages,
+            'forwarded' => array_values(array_intersect(array_keys($forwarded), $visible)),
         ])->toResponse($request)->header('Cache-Control', 'private, no-store');
     }
 

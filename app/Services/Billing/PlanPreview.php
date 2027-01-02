@@ -87,6 +87,9 @@ final class PlanPreview
             $key = $scope + ['month' => $month];
             $saved = DB::table('plan_preview_months')->where($key)->first();
             if ($saved) {
+                if ($saved->currency !== $currency || $saved->timezone !== $zone) {
+                    throw new DomainException('Account terms changed.');
+                }
                 return $saved;
             }
             $start = CarbonImmutable::parse($month.'-01 00:00:00', $zone);

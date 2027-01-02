@@ -27,6 +27,9 @@ final class BillingAlerts
             if ($open && ($threshold === null || $open->currency !== $account->currency
                 || bccomp($threshold, $open->threshold, 6) !== 0)) {
                 (clone $alerts)->where('id', $open->id)->update(['resolved_at' => $now]);
+                if ($kind === 'low') {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->closeLowBalance($account->tenant_id, $open->id);
+                }
                 $open = null;
             }
             if ($threshold === null) {
@@ -40,6 +43,15 @@ final class BillingAlerts
             $triggered = $kind === 'low' ? bccomp($observed, $threshold, 6) <= 0 : bccomp($observed, $threshold, 6) >= 0;
             if ($open && !$triggered) {
                 $alerts->where('id', $open->id)->update(['resolved_at' => $now]);
+                if ($kind === 'low') {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->closeLowBalance($account->tenant_id, $open->id);
+                }
+            }
+            if ($kind === 'low' && $open && !$triggered && config('notify.enabled')) {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_restored', $open->id);
+            }
+            if ($kind === 'low' && $open && $triggered && config('notify.enabled') && bccomp($account->balance, '0', 6) <= 0) {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_exhausted', $open->id);
             }
             if ($open || !$triggered) {
                 continue;
@@ -48,11 +60,18 @@ final class BillingAlerts
                 ->where('created_at', '>', $now->copy()->subHours(2))->exists()) {
                 continue;
             }
+            $event = (string) Str::uuid();
             DB::table('billing_alerts')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => $account->tenant_id,
+                'id' => $event, 'tenant_id' => $account->tenant_id,
                 'billing_account_id' => $account->id, 'currency' => $account->currency,
                 'kind' => $kind, 'threshold' => $threshold, 'observed' => $observed, 'created_at' => $now,
             ]);
+            if ($kind === 'low') {
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'low_balance', $event);
+                if (config('notify.enabled') && bccomp($account->balance, '0', 6) <= 0) {
+                    app(\App\Services\Notifications\DeviceOutbox::class)->publish($account->tenant_id, null, 'balance_exhausted', $event);
+                }
+            }
         }
     }
 }

@@ -213,13 +213,16 @@ class VoicemailMailbox
         abort_if(!$box->enabled || $box->forward_enabled || $box->follow_me_destinations || $box->dnd_enabled, 409);
         $pattern = htmlspecialchars(preg_quote($domain, '~'), ENT_XML1);
         $timeout = max(5, min(120, (int) ($box->call_timeout ?? 30)));
+        $guard = isset($tenant->settings['voicemail_capacity'])
+            ? '<action application="lua" data="$${conf_dir}/dialplan/'.$domain.'/mailbox-capacity-'.$box->id.'.lua"/>'
+            : '<action application="voicemail" data="default '.$domain.' '.$box->number.'"/>';
         $welcome = '';
         if ($box->vm_prompt_id) {
             $clip = \App\Models\PbxAnnouncement::forTenant($tenant->id)->where('enabled', true)->findOrFail($box->vm_prompt_id);
             $welcome = '<action application="playback" data="'.app(AnnouncementMedia::class)->playback($clip).'"/>'
                 .'<action application="set" data="vm_skip_greeting=true"/>';
         }
-        return <<<XML
+        $xml = <<<XML
 <include>
   <extension name="nexvary-mailbox-{$box->id}">
     <condition field="\${domain_name}" expression="^{$pattern}$" break="on-false"/>
@@ -234,12 +237,14 @@ class VoicemailMailbox
       <action application="answer"/>
       <action application="set" data="sound_prefix=\$\${sounds_dir}/en/us/callie"/>
       {$welcome}
-      <action application="voicemail" data="default {$domain} {$box->number}"/>
+      {$guard}
       <action application="hangup" data="NORMAL_CLEARING"/>
     </condition>
   </extension>
 </include>
 XML;
+
+        return $box->vm_schedule ? app(MailboxSchedule::class)->render($xml, $tenant, $box) : $xml;
     }
 
     private function identity(Tenant $tenant, Extension $box, string $domain): string

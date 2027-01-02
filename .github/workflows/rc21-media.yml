@@ -1,7 +1,7 @@
 name: RC2.1 loopback carrier
 on:
   push:
-    branches: [integration/cx-update-18-rc2.1]
+    branches: [integration/cx-update-18-rc2.1, integration/cx-update-18-rc3]
     paths: ['tools/rc21/**', 'resources/pbx/outbound-admission.lua', '.github/workflows/rc21-media.yml']
 permissions:
   contents: read

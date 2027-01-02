@@ -21,7 +21,11 @@ def report(root):
         agents[tenant] = {identity: number for number, identity in
                           (line.split() for line in (root / tenant).read_text().splitlines()) if number != 'QUEUE'}
     cases = rows(root / 'cases')
-    actual = dict(rows(root / 'bridges'))
+    receipts = rows(root / 'bridges')
+    actual = dict(receipts)
+    require(len(actual) == len(receipts), 'Duplicate bridge receipt for a queue member.')
+    require(len({row[0] for row in cases}) == len(cases) == len({row[2] for row in cases}),
+            'Queue member or test label reused across calls.')
     events = collections.defaultdict(list)
     for call, queue, action, agent, cause, micros in rows(root / 'events'):
         events[call].append((int(micros), queue, action, agent, cause))

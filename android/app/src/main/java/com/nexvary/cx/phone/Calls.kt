@@ -96,6 +96,7 @@ fun callControl(model: PhoneModel, me: Account, current: () -> Boolean = { true 
                 (if (req.privateId) tr("قُبل طلب الإخفاء محليًا. لم يُتحقق من عرض الرقم لدى المستلم.", "Privacy approved locally. Recipient display unverified.") + "\n" else tr("دون طلب إخفاء\n", "No privacy request\n")) + tr("البوابة المتوقعة ","Expected gateway ") + req.quote?.label + "\n\u2066" + req.target.number + "\u2069\n" +
                 (req.quote?.dial?.takeIf { it != req.target.number }?.let { tr("الرقم المرسل ", "Dialed digits ") + "\u2066$it\u2069\n" } ?: "") +
                 (req.quote?.estimate?.let { tr("تقدير أول دقيقة شامل رسوم الفتح ", "Estimated first minute incl. setup ") + "\u2066$it\u2069\n" } ?: tr("تقدير التكلفة غير متاح\n", "Cost estimate unavailable\n")) +
+                (req.quote?.affordableSeconds?.let { tr("المدة المتاحة تقديريًا بالثواني ", "Estimated available seconds ") + it + "\n" } ?: "") +
                 (req.quote?.holdEstimate?.let { tr("حجز مؤقت متوقع ", "Expected temporary hold ") + "\u2066$it\u2069\n" } ?: "") +
                 (req.quote?.let { quote ->
                     if (quote.minimumSeconds != null && quote.incrementSeconds != null) {

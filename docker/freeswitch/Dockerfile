@@ -86,8 +86,11 @@ RUN test "${FS_VERSION}" = 1.10.11 \
 
 COPY patches/ /usr/src/nexvary-patches/
 RUN git apply --unidiff-zero /usr/src/nexvary-patches/local-audio-hold.patch \
+    && git apply /usr/src/nexvary-patches/voicemail-frame-budget.patch \
     && git apply /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch \
     && printf '%s  %s\n' \
+      d6c00b92f583ea7e6b1835471f3c265dd1f2cb2d8197e5c94ff03918f0078d44 src/switch_ivr_play_say.c \
+      ec161b3b3d003d765d45f80774523932ba5ae6bca283986fa074a4068ad4da87 src/mod/applications/mod_voicemail/mod_voicemail.c \
       9b07f71dfbcb107bd87f07fc47e87963b752d10efafdde8f374a290b81b8ce1e src/switch_core_media.c \
       a42d1efd3dfeb563dc02b11e78ba02c59d44fb108687d8f4877765f917c0fe6e src/mod/databases/mod_pgsql/mod_pgsql.c \
       | sha256sum --check --strict
@@ -99,8 +102,8 @@ COPY modules.conf /usr/src/freeswitch/modules.conf
 # file does not yet exist. Creating it empty here prevents that bad rule.
 RUN touch /usr/src/freeswitch/src/mod/modules.inc
 
-ADD --checksum=sha256:24a2baad88696169950c84cafc236124b2bfa63114c7c8ac7d330fd980c8db05 https://files.freeswitch.org/freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz /tmp/freeswitch-sounds/
-ADD --checksum=sha256:2491dcb92a69c629b03ea070d2483908a52e2c530dd77791f49a45a4d70aaa07 https://files.freeswitch.org/freeswitch-sounds-music-8000-1.0.52.tar.gz /tmp/freeswitch-sounds/
+ADD --checksum=sha256:57403f57887e9ad0b61a8c940a81eac8a84dea075a236c03e0cc6406f2ed0c36 https://files.freeswitch.org/freeswitch-sounds-en-us-callie-8000-1.0.53.tar.gz /tmp/freeswitch-sounds/
+ADD --checksum=sha256:6cbf7147f50bb855c4cb2012669f3c4fa89e60cf80a91ce8080121fe8a34fdde https://files.freeswitch.org/freeswitch-sounds-music-8000-1.0.52.tar.gz /tmp/freeswitch-sounds/
 
 RUN ./bootstrap.sh -j \
     && ./configure \
@@ -144,6 +147,7 @@ COPY --from=builder /usr/local/lib/freeswitch    /usr/local/lib/freeswitch
 COPY --from=builder /usr/local/lib/libfreeswitch.so* /usr/local/lib/
 COPY --from=builder /usr/local/share/freeswitch  /usr/local/share/freeswitch
 COPY --from=builder /usr/src/freeswitch/LICENSE /usr/share/doc/freeswitch/LICENSE
+COPY --from=builder /usr/src/nexvary-patches/voicemail-frame-budget.patch /usr/share/doc/freeswitch/voicemail-frame-budget.patch
 COPY --from=builder /usr/src/nexvary-patches/local-audio-hold.patch /usr/share/doc/freeswitch/nexvary-local-audio-hold.patch
 
 COPY --from=builder /usr/src/nexvary-patches/freeswitch-pgsql-chunked-rows.patch /usr/share/doc/freeswitch/nexvary-freeswitch-pgsql-chunked-rows.patch

@@ -29,7 +29,7 @@ class FaxOutbox
         return $this->enabled() && $this->inbox->available() && $this->documents->available();
     }
 
-    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0): PbxFaxJob
+    public function queue(Tenant $tenant, User $actor, string $extensionId, UploadedFile $document, ?string $destinationNumber = null, bool $report = false, int $delay = 0, ?string $mailDigest = null): PbxFaxJob
     {
         abort_unless($this->available(), 503, __('fax.outbox_unavailable'));
         $notices = app(FaxEmailNotice::class);
@@ -80,13 +80,22 @@ class FaxOutbox
             if ($address) {
                 $job->report_fingerprint = $notices->reportToken($actor, $address);
             }
-            DB::transaction(function () use ($job, $temporary, $destination): void {
+            DB::transaction(function () use ($job, $temporary, $destination, $mailDigest): void {
                 // Serialize the final check and publication, not the conversion.
-                Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                $locked = Tenant::whereKey($job->tenant_id)->lockForUpdate()->firstOrFail();
+                abort_unless(FaxUsage::allows($locked, $job->actor_id, 'send'), 403);
+                if ($mailDigest !== null) {
+                    $inserted = DB::table('fax_mail_claims')->insertOrIgnore([
+                        'tenant_id' => $job->tenant_id, 'job_id' => $job->id, 'digest' => $mailDigest, 'created_at' => now(),
+                    ]);
+                    abort_unless($inserted, 409);
+                }
                 if ($this->duplicate($job)) {
                     throw ValidationException::withMessages(['document' => __('fax.duplicate')]);
                 }
                 $job->saveOrFail();
+                FaxUsage::record($locked, $job->id, $job->actor_id, $job->pages, filesize($temporary));
+                $this->auditState($job, 'queued');
                 abort_unless(@link($temporary, $destination), 503, __('fax.outbox_unavailable'));
             });
 
@@ -102,6 +111,15 @@ class FaxOutbox
     }
 
     // Both publication and retry hold the tenant lock while testing and changing state.
+    private function auditState(PbxFaxJob|\stdClass $job, string $state): void
+    {
+        DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $job->tenant_id, 'user_id' => $job->actor_id,
+            'action' => 'fax.job.'.$state, 'created_at' => now(), 'updated_at' => now(),
+            'new_values' => json_encode(['job_id' => $job->id, 'attempt_id' => $job->call_uuid], JSON_THROW_ON_ERROR),
+        ]);
+    }
+
     private function duplicate(PbxFaxJob $job): bool
     {
         return PbxFaxJob::forTenant($job->tenant_id)
@@ -147,10 +165,17 @@ class FaxOutbox
             $revoked = $job->call_uuid !== null && ($job->destination !== null
                 || !config('nexvary.freeswitch.fax_internal_retry')
                 || !User::where('tenant_id', $job->tenant_id)->where('active', true)->find($job->actor_id)?->hasRole('admin'));
-            if ($revoked || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
+            if ($revoked || !$tenant || !$job->actor_id || !FaxUsage::allows($tenant, $job->actor_id, 'send') || $target === null || $path === null || realpath($path) !== $path || !is_file($path) || !is_readable($path)
                 || filesize($path) > 24 * 1024 * 1024 || !hash_equals($job->sha256, (string) hash_file('sha256', $path))) {
-                $pending
-                    ->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()]);
+                DB::transaction(function () use ($pending, $job) {
+                    if ($pending->update(['state' => 'failed', 'finished_at' => now(), 'updated_at' => now()])) {
+                        $this->auditState($job, 'failed');
+                        if ($job->actor_id) {
+                            app(\App\Services\Notifications\DeviceOutbox::class)->publish($job->tenant_id, $job->actor_id,
+                                'fax_failed', $job->id.'|'.($job->call_uuid ?? 'preflight'));
+                        }
+                    }
+                });
                 continue;
             }
 
@@ -276,6 +301,11 @@ class FaxOutbox
             $result = ['state' => $delivered ? 'delivered' : $failure, 'finished_at' => now()->setTimestamp($finished)];
             if (PbxFaxJob::forTenant($tenant->id)->whereKey($job->id)->where('call_uuid', $job->call_uuid)
                 ->whereIn('state', [...$states, 'queued'])->update($result + ['available_at' => null, 'updated_at' => now()])) {
+                $this->auditState($job, $result['state']);
+                if ($job->actor_id) {
+                    $kind = !$delivered && is_int($pages) && $pages > 0 ? 'fax_partial' : 'fax_'.$result['state'];
+                    app(\App\Services\Notifications\DeviceOutbox::class)->publish($tenant->id, $job->actor_id, $kind, $job->call_uuid);
+                }
                 $code = (string) $variables->fax_result_code;
                 DB::table('fax_attempts')->where('tenant_id', $tenant->id)->where('job_id', $job->id)
                     ->where('call_uuid', $job->call_uuid)->update($result + [
@@ -290,8 +320,9 @@ class FaxOutbox
     {
         abort_unless($this->enabled(), 503, __('fax.outbox_unavailable'));
         DB::transaction(function () use ($tenant, $actor, $id): void {
-            Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
-            $job = PbxFaxJob::forTenant($tenant->id)->lockForUpdate()->findOrFail($id);
+            $locked = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            abort_unless(FaxUsage::allows($locked, $actor->id, 'send'), 403);
+            $job = FaxUsage::jobs($locked, $actor->id)->lockForUpdate()->findOrFail($id);
             abort_if($job->destination !== null && $actor->id !== $job->actor_id, 403);
             abort_if($this->duplicate($job), 409, __('fax.duplicate'));
             $updated = PbxFaxJob::forTenant($tenant->id)->whereKey($id)->where('state', 'failed')

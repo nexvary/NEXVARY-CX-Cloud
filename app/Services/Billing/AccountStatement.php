@@ -63,6 +63,9 @@ final class AccountStatement
             // Only keep the requested page. Totals and the snapshot always cover the full period.
             foreach ($events->orderBy('posted')->orderBy('priority')->orderBy('sequence')->orderBy('id')->cursor() as $event) {
                 hash_update($hash, json_encode($event, JSON_THROW_ON_ERROR));
+                if ($event->kind === 'subscription') {
+                    $totals['subscription'] ??= '0.000000';
+                }
                 if (isset($totals[$event->kind])) {
                     $totals[$event->kind] = bcadd($totals[$event->kind], $event->amount, 6);
                 }

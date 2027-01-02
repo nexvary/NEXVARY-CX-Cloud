@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<scenario name="Loopback failure matrix">
+  <recv request="OPTIONS" optional="true" next="probe"/>
+  <recv request="INVITE">
+    <action>
+      <ereg regexp="INVITE sip:201000000001@" search_in="msg" assign_to="reply403"/>
+      <ereg regexp="INVITE sip:201000000404@" search_in="msg" assign_to="reply404"/>
+      <ereg regexp="INVITE sip:201000000488@" search_in="msg" assign_to="reply488"/>
+      <ereg regexp="INVITE sip:201000000480@" search_in="msg" assign_to="reply480"/>
+      <ereg regexp="INVITE sip:201000000486@" search_in="msg" assign_to="reply486"/>
+      <ereg regexp="INVITE sip:201000000500@" search_in="msg" assign_to="reply500"/>
+      <ereg regexp="INVITE sip:201000000502@" search_in="msg" assign_to="reply502"/>
+      <ereg regexp="INVITE sip:201000000503@" search_in="msg" assign_to="reply503"/>
+      <ereg regexp="INVITE sip:201000000504@" search_in="msg" assign_to="reply504"/>
+      <ereg regexp="INVITE sip:201000000408@" search_in="msg" assign_to="reply408"/>
+      <ereg regexp="INVITE sip:201000000603@" search_in="msg" assign_to="reply603"/>
+    </action>
+  </recv>
+  <send><![CDATA[
+SIP/2.0 180 Ringing
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Contact: <sip:[local_ip]:[local_port]>
+Content-Length: 0
+  ]]></send>
+  <pause milliseconds="400"/>
+  <nop test="reply403" next="send403"/>
+  <nop test="reply404" next="send404"/>
+  <nop test="reply488" next="send488"/>
+  <nop test="reply480" next="send480"/>
+  <nop test="reply486" next="send486"/>
+  <nop test="reply500" next="send500"/>
+  <nop test="reply502" next="send502"/>
+  <nop test="reply503" next="send503"/>
+  <nop test="reply504" next="send504"/>
+  <nop test="reply408" next="send408"/>
+  <nop test="reply603" next="send603"/>
+  <label id="send404"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 404 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send403"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 403 Forbidden
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send488"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 488 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send480"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 480 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send486"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 486 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send500"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 500 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send502"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 502 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send503"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 503 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send504"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 504 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send408"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 408 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="send603"/>
+  <send retrans="500" next="ack"><![CDATA[
+SIP/2.0 603 Lab failure
+[last_Via:]
+[last_From:]
+[last_To:];tag=nx-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+  ]]></send>
+  <label id="ack"/>
+  <recv request="ACK"/>
+  <nop next="done"/>
+  <label id="probe"/>
+  <send><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:];tag=probe-[pid]-[call_number]
+[last_Call-ID:]
+[last_CSeq:]
+Content-Length: 0
+
+  ]]></send>
+  <label id="done"/>
+  <timewait milliseconds="250"/>
+</scenario>

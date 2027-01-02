@@ -35,12 +35,12 @@ final class RateCsv
         throw ValidationException::withMessages(['csv' => __('billing_accounts.invalid_csv', ['line' => $line])]);
     }
 
-    public function import(RateTable $table, UploadedFile $file, string $actor): void
+    public function import(RateTable $table, UploadedFile $file, string $actor, ?string $reason = null): void
     {
-        $this->importData($table, $file->get(), $actor);
+        $this->importData($table, $file->get(), $actor, $reason ?: 'CSV import');
     }
 
-    private function importData(RateTable $table, string $data, string $actor): void
+    private function importData(RateTable $table, string $data, string $actor, string $reason = 'Archive recovery'): void
     {
         $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
         if (array_shift($lines) !== self::HEADER || !$lines || count($lines) > 5000) {
@@ -68,7 +68,7 @@ final class RateCsv
                 'enabled' => $enabled === '1', 'created_at' => now(), 'updated_at' => now(),
             ];
         }
-        DB::transaction(function () use ($table, $rows, $actor, $data) {
+        DB::transaction(function () use ($table, $rows, $actor, $data, $reason) {
             $current = RateTable::lockForUpdate()->findOrFail($table->id);
             if ($current->enabled || $current->currency !== $table->currency || $current->rates()->exists()) {
                 throw ValidationException::withMessages(['csv' => __('billing_accounts.csv_draft')]);
@@ -79,7 +79,7 @@ final class RateCsv
             $this->archive($current, $actor, $data);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.rates.import',
-                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
+                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows), 'reason' => $reason,
                     'sha256' => hash('sha256', $data)], JSON_THROW_ON_ERROR),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -155,18 +155,18 @@ final class RateCsv
         return $date->format('Y-m-d H:i:s');
     }
 
-    public function importWindows(RateTable $table, UploadedFile $file, string $actor): void
+    public function importWindows(RateTable $table, UploadedFile $file, string $actor, ?string $reason = null): void
     {
-        $this->importWindowData($table, $file->get(), $actor);
+        $this->importWindowData($table, $file->get(), $actor, $reason ?: 'CSV import');
     }
 
-    private function importWindowData(RateTable $table, string $data, string $actor): void
+    private function importWindowData(RateTable $table, string $data, string $actor, string $reason = 'Archive recovery'): void
     {
         $lines = explode("\n", rtrim(str_replace("\r\n", "\n", $data), "\n"));
         if (array_shift($lines) !== self::WINDOWS || !$lines || count($lines) > 5000) {
             $this->invalid(1);
         }
-        DB::transaction(function () use ($table, $actor, $data, $lines) {
+        DB::transaction(function () use ($table, $actor, $data, $lines, $reason) {
             $current = RateTable::lockForUpdate()->findOrFail($table->id);
             $rates = $current->rates()->lockForUpdate()->get(['prefix', 'id']);
             $ids = $rates->pluck('id', 'prefix');
@@ -218,7 +218,7 @@ final class RateCsv
             $this->archive($current, $actor, $data);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'user_id' => $actor, 'action' => 'billing.windows.import',
-                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows),
+                'new_values' => json_encode(['table' => $table->id, 'rows' => count($rows), 'reason' => $reason,
                     'sha256' => hash('sha256', $data)], JSON_THROW_ON_ERROR),
                 'created_at' => now(), 'updated_at' => now(),
             ]);

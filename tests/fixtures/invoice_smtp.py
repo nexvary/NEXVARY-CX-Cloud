@@ -54,6 +54,8 @@ with socket.socket() as server:
                 pdf = attachment.get_payload(decode=True)
                 if not pdf.startswith(b'%PDF-') or not pdf.rstrip().endswith(b'%%EOF') or number.encode() not in pdf or b'0.36' not in pdf:
                     raise ValueError('Document does not match the issued invoice')
+                if b'DejaVuSans' not in pdf or b'/ToUnicode' not in pdf:
+                    raise ValueError('Missing embedded Arabic font or Unicode map')
                 print('verified-invoice', flush=True)
                 conn.sendall(b'250 Accepted\r\n')
                 break

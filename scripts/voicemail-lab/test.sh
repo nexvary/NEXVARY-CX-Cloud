@@ -12,6 +12,9 @@ export FREESWITCH_ESL_PASSWORD="$(cat /tmp/esl)"
 python3 - <<'PY'
 import math, os, struct, wave
 duration = int(os.environ['CX_VM_TEST_CAP']) + 20 if os.environ.get('CX_VM_TEST_CAP') else 20
+if os.environ.get('CX_VM_SHORT') == '1':
+    assert duration == 50
+    duration = 16
 with wave.open('/usr/local/var/lib/freeswitch/storage/caller.wav', 'wb') as audio:
     audio.setparams((1, 2, 8000, 0, 'NONE', 'NONE'))
     audio.writeframes(b''.join(struct.pack('<h', int(15000 * math.sin(2 * math.pi * i * 770 / 8000)))

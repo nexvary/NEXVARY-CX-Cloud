@@ -81,7 +81,8 @@ class BillingBudget
         return ['status' => $status, 'daily_spend' => $spend, 'timezone' => $timezone] + $periods;
     }
 
-    private function lineFunded(BillingAccount $account, Extension $line, string $amount, string $timezone): bool
+    private function lineFunded(BillingAccount $account, Extension $line, string $amount, string $timezone,
+        ?string $excludeCallUuid = null): bool
     {
         if ($line->tenant_id !== $account->tenant_id || $line->limit_account_id !== $account->id
             || $line->limit_currency !== $account->currency) {
@@ -101,14 +102,19 @@ class BillingBudget
             ->selectRaw('CAST(COALESCE(SUM(ABS(e.amount)), 0) AS VARCHAR) AS total')->first()->total;
         $held = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
             ->where('billing_account_id', $account->id)->where('extension_id', $line->id)->whereNull('hold_released_at')
+            ->when($excludeCallUuid !== null, fn ($query) => $query->where('call_uuid', '!=', $excludeCallUuid))
             ->selectRaw('CAST(COALESCE(SUM(reserved_amount), 0) AS VARCHAR) AS total')->first()->total;
 
         return bccomp(bcadd(bcadd($spent, $held, 6), $amount, 6), $line->daily_spending_limit, 6) <= 0;
     }
 
-    public function funded(BillingAccount $account, string $amount, ?Extension $line = null): bool
+    public function funded(BillingAccount $account, string $amount, ?Extension $line = null,
+        ?string $excludeCallUuid = null): bool
     {
-        $held = $this->reserved($account);
+        $heldQuery = DB::table('outbound_call_reservations')->where('tenant_id', $account->tenant_id)
+            ->where('billing_account_id', $account->id)->whereNull('hold_released_at')
+            ->when($excludeCallUuid !== null, fn ($query) => $query->where('call_uuid', '!=', $excludeCallUuid));
+        $held = (string) $heldQuery->selectRaw('CAST(COALESCE(SUM(reserved_amount), 0) AS VARCHAR) AS total')->first()->total;
         $required = bcadd((string) $held, $amount, 6);
         $available = match (true) {
             $account->type === 'prepaid' => $account->balance,
@@ -121,7 +127,9 @@ class BillingBudget
         }
         $usage = $this->assess($account);
 
-        return ($line?->daily_spending_limit === null || $this->lineFunded($account, $line, $amount, $usage['timezone']))
+        return ($line?->daily_spending_limit === null || $this->lineFunded(
+            $account, $line, $amount, $usage['timezone'], $excludeCallUuid
+        ))
             && ($available === null || bccomp($available, $required, 6) >= 0)
             && ($account->daily_limit === null || bccomp(bcadd($usage['daily_spend'], $required, 6), $account->daily_limit, 6) <= 0)
             && ($account->monthly_limit === null || bccomp(bcadd($usage['monthly_spend'], $required, 6), $account->monthly_limit, 6) <= 0);

@@ -60,6 +60,39 @@ class RecordingService
         });
     }
 
+    // Persist the intent before PUT so even an interrupted upload is covered by retention.
+    public function replicate(CallRecord $call, bool $restore = false): void
+    {
+        abort_unless(app()->environment("local", "testing") && config("nexvary.recording_lab.user") && config("nexvary.recording_lab.password"), 403);
+        $replica = app(RecordingReplica::class);
+        $lock = static function () use ($call) {
+            $row = CallRecord::forTenant($call->tenant_id)->lockForUpdate()->findOrFail($call->id);
+            abort_if(! $row->recording_sealed_at || RecordingDeletion::where('record_id', $row->id)->exists(), 409);
+
+            return $row;
+        };
+        if (! $restore) {
+            DB::transaction(function () use ($lock, $replica) {
+                $row = $lock();
+                $digest = $replica->digest($row, $this->safePath($row));
+                abort_if($row->sealed_replica_sha256 && $digest !== $row->sealed_replica_sha256, 409);
+                $row->forceFill(['sealed_replica_sha256' => $digest])->saveOrFail();
+            });
+        }
+        DB::transaction(function () use ($lock, $replica, $restore) {
+            $row = $lock();
+            if ($restore) {
+                $path = $this->expectedPath($row);
+                abort_unless($path, 409);
+                $replica->restore($row, $path);
+
+                return;
+            }
+            $replica->copy($row, $this->safePath($row));
+            $row->forceFill(['replica_verified_at' => now()])->saveOrFail();
+        });
+    }
+
     public function pathForPlayback(CallRecord $call): string
     {
         abort_unless($call->ended_at && !$call->ended_at->isFuture(), 404);
@@ -155,6 +188,16 @@ class RecordingService
                 return false;
             }
             $current->attempts++;
+            if ($call?->sealed_replica_sha256) {
+                try {
+                    app(RecordingReplica::class)->remove($call);
+                } catch (\RuntimeException) {
+                    $current->last_failed_at = now();
+                    $current->save();
+
+                    return false;
+                }
+            }
             if ($call === null || !$this->removeFile($call)) {
                 $current->last_failed_at = now();
                 $current->save();

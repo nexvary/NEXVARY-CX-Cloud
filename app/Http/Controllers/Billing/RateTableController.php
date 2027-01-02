@@ -7,6 +7,7 @@ use App\Models\RateTable;
 use App\Services\Billing\RateCsv;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,7 +39,9 @@ class RateTableController extends Controller
         ]);
 
         $validated['enabled'] = $request->boolean('enabled', true);
-        RateTable::create($validated);
+        DB::transaction(function () use ($validated, $request) {
+            $this->recordRevision(RateTable::create($validated), $request, 'create', []);
+        });
 
         return redirect()->route('billing.rates.index')
                          ->with('success', __('messages.rate_table_created'));
@@ -80,11 +83,14 @@ class RateTableController extends Controller
     public function import(Request $request, RateTable $rate, RateCsv $csv): \Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
-        $request->validate(['csv' => ['required', 'file', 'max:6144']]);
+        $data = $request->validate([
+            'csv' => ['required', 'file', 'max:6144'],
+            'reason' => ['nullable', 'string', 'max:160', 'not_regex:/[[:cntrl:]]/'],
+        ]);
         if ($request->boolean('schedule')) {
-            $csv->importWindows($rate, $request->file('csv'), $request->user()->id);
+            $csv->importWindows($rate, $request->file('csv'), $request->user()->id, $data['reason'] ?? null);
         } else {
-            $csv->import($rate, $request->file('csv'), $request->user()->id);
+            $csv->import($rate, $request->file('csv'), $request->user()->id, $data['reason'] ?? null);
         }
 
         return redirect()->route('billing.rates.show', $rate);
@@ -119,7 +125,7 @@ class RateTableController extends Controller
             'description' => ['nullable', 'string'],
             'enabled'     => ['boolean'],
         ]);
-        DB::transaction(function () use ($rate, $data) {
+        DB::transaction(function () use ($rate, $data, $request) {
             $locked = RateTable::lockForUpdate()->findOrFail($rate->id);
             if ($locked->currency !== $data['currency']) {
                 $this->guardSchedule($locked);
@@ -128,7 +134,11 @@ class RateTableController extends Controller
                 DB::table('tariff_archives')->where('rate_table_id', $locked->id)
                     ->whereNull('first_enabled_at')->update(['first_enabled_at' => now()]);
             }
+            $before = $locked->only(['name', 'currency', 'enabled']);
             $locked->update($data);
+            if ($locked->wasChanged(['name', 'currency', 'description', 'enabled'])) {
+                $this->recordRevision($locked, $request, 'update', $before);
+            }
         });
 
         return redirect()->route('billing.rates.index')
@@ -138,9 +148,10 @@ class RateTableController extends Controller
     public function destroy(Request $request, RateTable $rate): \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
     {
         abort_unless($request->user()->isPlatformAdministrator(), 403);
-        DB::transaction(function () use ($rate) {
+        DB::transaction(function () use ($rate, $request) {
             $locked = RateTable::lockForUpdate()->findOrFail($rate->id);
             $this->guardSchedule($locked);
+            $this->recordRevision($locked, $request, 'retire', $locked->only(['name', 'currency', 'enabled']));
             $locked->delete();
         });
 
@@ -150,6 +161,21 @@ class RateTableController extends Controller
 
         return redirect()->route('billing.rates.index')
                          ->with('success', __('messages.rate_table_deleted'));
+    }
+
+    private function recordRevision(RateTable $table, Request $request, string $event, array $before): void
+    {
+        $archives = DB::table('tariff_archives')->where('rate_table_id', $table->id)
+            ->orderBy('id')->get(['id', 'sha256', 'first_enabled_at']);
+        DB::table('audit_logs')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => $request->user()->id, 'action' => 'billing.rates.'.$event,
+            'new_values' => json_encode([
+                'table' => $table->id, 'before' => $before, 'effective_at' => now('UTC')->toIso8601String(),
+                'after' => $event === 'retire' ? null : $table->only(['name', 'currency', 'enabled']),
+                'archives' => $archives,
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
     }
 
     private function guardSchedule(RateTable $table): void

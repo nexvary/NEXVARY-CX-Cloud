@@ -10,3 +10,4 @@ patches/**
 !conf/
 conf/**
 !conf/**/*.xml
+!patches/voicemail-frame-budget.patch

@@ -7,7 +7,10 @@ test -f vendor/bin/pest
 lab=scripts/voicemail-lab
 case "${CX_VM_TEST_CAP:-}" in ''|5|8|10|15|30|60|120) ;; *) exit 1 ;; esac
 export CX_VM_TEST_CAP="${CX_VM_TEST_CAP:-}"
-fs=ghcr.io/nexvary/nexvary-cx-freeswitch@sha256:68ea332636d6c6f5131cc23fb3db4408ff16ea5a92bfcb64feb1a1ea92b7dac8
+fs=nexvary-vm:$(git rev-parse HEAD)
+if ! docker image inspect "$fs" >/dev/null 2>&1; then
+    docker build -q -t "$fs" docker/freeswitch
+fi
 image=$(docker build -q scripts/managed-web-lab)
 web=
 switch=
@@ -19,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 root=/usr/local/var/lib/freeswitch/storage
-web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
+web=$(docker run -d --network none -v "$media:$root" -w /work -e CX_VM_SHORT -e CX_VM_TEST_CAP -e CX_VM_LAB=ephemeral -e APP_ENV=testing \
     -e DB_CONNECTION=pgsql -e DB_HOST=/tmp -e DB_PORT=55791 -e DB_USERNAME=postgres -e DB_DATABASE=cx_vm_test \
     -e FREESWITCH_VOICEMAIL_DIR="$root/voicemail/default" "$image" sleep 300)
 git archive HEAD | docker exec -i "$web" tar -xf -

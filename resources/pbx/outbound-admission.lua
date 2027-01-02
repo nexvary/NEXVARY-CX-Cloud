@@ -56,6 +56,14 @@ do
     session:setVariable("nexvary_managed_outbound", "true")
     session:setVariable("nexvary_admission_attempted", "true")
     session:setVariable("nexvary_tenant_id", tenant)
+    session:setVariable("nexvary_root_call_uuid", session:get_uuid())
+    -- The gateway B-leg emits its own XML CDR. Export the trusted tenant and
+    -- admission markers so that leg can be resolved by the authenticated CDR
+    -- webhook even when the trunk does not inherit the caller's domain_name.
+    session:execute("export", "nexvary_managed_outbound=true")
+    session:execute("export", "nexvary_admission_attempted=true")
+    session:execute("export", "nexvary_tenant_id=" .. tenant)
+    session:execute("export", "nexvary_root_call_uuid=" .. session:get_uuid())
     local payload = "tenant=" .. tenant .. "&token=" .. token .. "&call=" .. session:get_uuid()
         .. "&realm=" .. encode(realm) .. "&extension=" .. encode(extension) .. "&destination=" .. encode(destination)
         .. "&gateway=" .. encode(gateway) .. "&route=" .. encode(route) .. "&privacy=" .. (privacy and "1" or "0")
@@ -71,12 +79,19 @@ do
         return
     end
     if session:getVariable("nexvary_admitted_destination") ~= destination then
-        session:execute("sched_hangup", "+" .. seconds .. " ALLOTTED_TIMEOUT")
+        -- Ringing and early media do not consume the funded talk time.
+        -- The A-leg keeps its original deadline across a same-number transfer.
+        if session:answered() then
+            session:execute("sched_hangup", "+" .. seconds .. " ALLOTTED_TIMEOUT")
+        else
+            session:setVariable("execute_on_answer_nexvary", "sched_hangup +" .. seconds .. " ALLOTTED_TIMEOUT")
+        end
     end
     session:setVariable("nexvary_admitted_destination", destination)
 end
 
 session:setVariable("nexvary_gateway_id", gateway)
+session:execute("export", "nexvary_gateway_id=" .. gateway)
 
 -- Keep the bridge inside the guarded script so a missing or failed script cannot dial.
 if session:ready() then

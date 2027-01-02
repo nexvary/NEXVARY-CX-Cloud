@@ -3,7 +3,7 @@ name: Docker — Integration Tests
 on:
   push:
     # Exercise the exact integration source even while PR mergeability is pending.
-    branches: [feature/stage-1-foundation, feature/cx-engineering-integration, main]
+    branches: [feature/stage-1-foundation, feature/cx-engineering-integration, main, integration/cx-update-18-rc3]
     paths:
       - 'compose.yaml'
       - 'compose.dev.yaml'
@@ -16,6 +16,7 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'installer/database/**'
       - 'android/**'
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-auth*'
@@ -53,6 +54,8 @@ on:
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-live-gateway-freeze.*'
       - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-live-two-gateway-transfer.*'
+      - 'scripts/qa-live-two-gateway-gateway-*.xml'
       - 'scripts/qa-run-outbound-admission-ci.sh'
       - 'scripts/qa-outbound-callback-proxy.py'
       - 'scripts/qa-gateway-transport.py'
@@ -79,6 +82,7 @@ on:
       - 'app/**'
       - '.env.docker.example'
       - 'deploy/**'
+      - 'installer/database/**'
       - 'android/**'
       - 'scripts/qa-android-*.sh'
       - 'scripts/qa-live-auth*'
@@ -116,6 +120,8 @@ on:
       - 'scripts/qa-live-gateway-edits.*'
       - 'scripts/qa-live-gateway-freeze.*'
       - 'scripts/qa-live-outbound-admission.*'
+      - 'scripts/qa-live-two-gateway-transfer.*'
+      - 'scripts/qa-live-two-gateway-gateway-*.xml'
       - 'scripts/qa-run-outbound-admission-ci.sh'
       - 'scripts/qa-outbound-callback-proxy.py'
       - 'scripts/qa-gateway-transport.py'
@@ -129,6 +135,11 @@ on:
       - 'scripts/qa-sip-call-fixture.sh'
       - '.github/workflows/docker-integration-test.yml'
   workflow_dispatch:
+
+concurrency:
+  # Coalesce push/PR copies of one RC3 SHA without interrupting an active qualification on an older SHA.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ (github.head_ref || github.ref_name) == 'integration/cx-update-18-rc3' && (github.event.pull_request.head.sha || github.sha) || 'latest' }}
+  cancel-in-progress: true
 
 jobs:
   docker-integration:
@@ -146,7 +157,10 @@ jobs:
       CX_DRAFT_ANDROID: >-
         ${{ github.event_name == 'pull_request' && github.repository == 'nexvary/NEXVARY-CX-Cloud'
             && github.event.pull_request.head.repo.full_name == github.repository
-            && ((github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc1'
+            && ((github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc3'
+            && github.base_ref == 'integration/cx-update-18-rc2.1'
+            && contains(github.event.pull_request.body, '[cx18-rc3-lab]'))
+            || (github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc1'
             && github.base_ref == 'feature/cx-update-18'
             && contains(github.event.pull_request.body, '[cx18-rc1-lab]'))
             || (github.event.pull_request.draft && github.head_ref == 'integration/cx-update-18-rc2'
@@ -170,7 +184,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ (github.head_ref == 'integration/cx-update-18-rc1' || github.head_ref == 'integration/cx-update-18-rc2' || github.head_ref == 'integration/cx-update-18-rc2.1') && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (github.head_ref == 'integration/cx-update-18-rc1' || github.head_ref == 'integration/cx-update-18-rc2' || github.head_ref == 'integration/cx-update-18-rc2.1' || github.head_ref == 'integration/cx-update-18-rc3') && github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -889,8 +903,22 @@ jobs:
 
       - name: Test — Outbound call admission and spending reservations
         if: ${{ !cancelled() && steps.sip-registration.outcome == 'success' }}
-        timeout-minutes: 4
-        run: bash scripts/qa-run-outbound-admission-ci.sh
+        id: settlement
+        timeout-minutes: 8
+        run: |
+          set -o pipefail
+          bash scripts/qa-run-outbound-admission-ci.sh 2>&1 | tee >(
+            grep --line-buffered -E '^(PASS (bundle|cutoff|gateway SIP|busy CDR|raw consultation|consultation overlapped|delayed suppliers|A→B raw|actual XML)|Cutoff clock us|Starting settlement suite|Checking lab failure|Outbound admission (fixture )?failed|Two-gateway lab failed|A→B acceptance failed|::error::Settlement suite)' \
+              > "$RUNNER_TEMP/settlement.txt"
+          )
+
+      - name: Upload settlement measurements
+        if: ${{ !cancelled() && (steps.settlement.outcome == 'success' || steps.settlement.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: settlement-measurements
+          path: ${{ runner.temp }}/settlement.txt
+          if-no-files-found: error
 
       - name: Test — Inbound DID to queue, consultation and CDR
         id: live-inbound-journey

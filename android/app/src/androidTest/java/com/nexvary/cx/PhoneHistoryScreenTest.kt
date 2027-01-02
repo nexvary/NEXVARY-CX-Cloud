@@ -55,6 +55,13 @@ class PhoneHistoryScreenTest {
             ui.onNodeWithText("Final cost · \u20660.600000 EUR\u2069").assertExists()
             ui.onNodeWithText("Close").performClick()
         }
+        ui.runOnIdle {
+            rows = listOf(pending.copy(id = "failed", status = "failed", cause = "NETWORK_OUT_OF_ORDER",
+                talk = 0, settlement = "nonbillable", sipFailure = 502))
+        }
+        ui.onNodeWithContentDescription("Details").performClick()
+        ui.onNodeWithText("SIP 502", substring = true).assertExists()
+        ui.onNodeWithText("NETWORK_OUT_OF_ORDER", substring = true).assertDoesNotExist()
     }
 
     @Test fun history() {

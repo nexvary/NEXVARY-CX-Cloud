@@ -20,7 +20,8 @@ final class BridgeReconciliation
         }
     }
 
-    public function compare(string $original, string $currency, array $events, array $contracts): array
+    public function compare(string $original, string $currency, array $events, array $contracts,
+        ?SupplierTariffs $supplierTariffs = null): array
     {
         self::ensure(Str::isUuid($original) && preg_match('/^[A-Z]{3}$/D', $currency) === 1);
         self::ensure(count($events) > 0 && count($events) <= 2048);
@@ -58,9 +59,24 @@ final class BridgeReconciliation
             }
             $seen += $chain;
         }
-        uasort($byId, static fn ($a, $b) => [$a['bridge'], $a['id']] <=> [$b['bridge'], $b['id']]);
+        // If a transfer occurs within the same second, its parent owns the overlap.
+        $depth = [$original => 0];
+        foreach (array_keys($byId) as $id) {
+            $path = [];
+            while (!isset($depth[$id])) {
+                $path[] = $id;
+                $id = $byId[$id]['parent'];
+            }
+            foreach (array_reverse($path) as $child) {
+                $depth[$child] = $depth[$id] + 1;
+                $id = $child;
+            }
+        }
+        uasort($byId, static fn ($a, $b) => [$a['bridge'], $depth[$a['id']], $a['id']]
+            <=> [$b['bridge'], $depth[$b['id']], $b['id']]);
         $cursor = 0;
         $total = ['buy' => '0.000000', 'sell' => '0.000000'];
+        $supplierPriced = true;
         $timeline = [];
         foreach ($byId as $leg) {
             $contract = $contracts[$leg['snapshot']] ?? null;
@@ -78,6 +94,28 @@ final class BridgeReconciliation
                 'kind' => $leg['kind'], 'gateway' => $leg['gateway'], 'snapshot' => $leg['snapshot']];
             foreach (['buy', 'sell'] as $side) {
                 $terms = $contract[$side] ?? null;
+                if ($side === 'buy' && $terms === null && $supplierTariffs !== null) {
+                    $terms = null;
+                    $supplierAmount = $supplierTariffs->expected(
+                        $leg['gateway'], $leg['destination'] ?? null, $leg['media_seconds'], gmdate('Y-m-d', $leg['start'])
+                    );
+                    if ($leg['kind'] === 'consult') {
+                        $supplierAmount = '0.000000';
+                    }
+                    if ($supplierAmount === null) {
+                        $supplierPriced = false;
+                    } else {
+                        $line['buy'] = $supplierAmount;
+                        $total['buy'] = bcadd($total['buy'], $supplierAmount, 6);
+                        self::ensure(CallPricing::fits($total['buy']));
+                    }
+                    continue;
+                }
+                if ($side === 'buy' && $terms === null) {
+                    $supplierPriced = false;
+                    $line['buy'] = null;
+                    continue;
+                }
                 self::ensure(is_array($terms));
                 foreach (['minute', 'setup'] as $price) {
                     self::money($terms[$price] ?? null);
@@ -85,8 +123,12 @@ final class BridgeReconciliation
                 foreach (['minimum', 'increment'] as $unit) {
                     self::ensure(is_int($terms[$unit] ?? null) && $terms[$unit] >= 0 && $terms[$unit] <= 86400);
                 }
+                // A consultation leg is an unbridged attempt. It must not
+                // create setup or usage charges on either side of the route.
                 $seconds = CallPricing::seconds($line['seconds'], $terms['increment'], $terms['minimum'], $terms['rounding'] ?? 'elapsed');
-                $amount = CallPricing::amount($seconds, $terms['minute'], $terms['setup']);
+                $amount = $leg['kind'] === 'consult'
+                    ? '0.000000'
+                    : CallPricing::amount($seconds, $terms['minute'], $terms['setup']);
                 if ($leg['kind'] === 'failure') {
                     // A purchase fee never implies permission for a retail charge.
                     $fee = $terms['failure'][$leg['cause']] ?? '0';
@@ -100,7 +142,9 @@ final class BridgeReconciliation
             $timeline[$leg['id']] = $line;
         }
 
-        return ['currency' => $currency, 'legs' => $timeline, 'totals' => ProviderReconciliation::totals($total['buy'], $total['sell'])];
+        return ['currency' => $currency, 'legs' => $timeline,
+            'supplier_status' => $supplierPriced ? 'priced' : ($supplierTariffs ? 'missing_tariff' : 'not_configured'),
+            'totals' => ProviderReconciliation::totals($supplierPriced ? $total['buy'] : null, $total['sell'])];
     }
 
     private static function money(mixed $value): void

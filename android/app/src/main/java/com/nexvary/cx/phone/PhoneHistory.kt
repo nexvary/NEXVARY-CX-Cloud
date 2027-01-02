@@ -33,7 +33,8 @@ import java.util.Locale
     val id: String, val number: String? = null, val name: String? = null,
     val outgoing: Boolean, val internal: Boolean, val status: String,
     val cause: String? = null, val time: Long, val duration: Int, val talk: Int,
-    val settlement: String? = null, val cost: String? = null, val gateway: String? = null
+    val settlement: String? = null, val cost: String? = null, val gateway: String? = null,
+    val sipFailure: Int? = null
 ) {
     fun target() = number?.takeIf { validNumber(it, !internal) }
     fun redial(privateId: Boolean, start: StartCall) {
@@ -191,7 +192,10 @@ internal fun HistoryList(calls: List<PhoneCall>, lines: List<Line>, loading: Boo
                         else -> label("التكلفة غير متاحة", "Cost unavailable")
                     })
                 }
-                c.cause?.let { Text(label("سبب الإنهاء","End reason")+" · "+it) }
+                val failure = c.sipFailure?.takeIf { it in 400..699 && c.status == "failed" && c.outgoing && !c.internal }
+                val reason = failure?.let { sipFailure(it, null, arabic) }
+                    ?: c.cause?.let { localizedHangupCause(it, arabic) }
+                reason?.let { Text(label("سبب الإنهاء","End reason")+" · "+it) }
                 c.target()?.let { n ->
                     Text(n)
                     Button({selected=null;c.redial(false,start)}){Text(label("اتصال عادي","Call"))}

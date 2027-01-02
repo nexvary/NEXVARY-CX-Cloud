@@ -218,7 +218,7 @@ class BusinessHoursService
                 if (isset($days[1]) && (int) $days[1] < (int) $days[0]) {
                     $validator->errors()->add("schedule.{$index}.day", __('business_hours.day_range'));
                 }
-                if (str_pad($slot['close_time'], 8, ':00') <= str_pad($slot['open_time'], 8, ':00')) {
+                if (str_pad($slot['close_time'], 8, ':00') === str_pad($slot['open_time'], 8, ':00')) {
                     $validator->errors()->add("schedule.{$index}.close_time", __('business_hours.interval'));
                 }
             }
@@ -268,6 +268,18 @@ class BusinessHoursService
         $condition->setAttribute('expression', '\\A'.preg_quote($domain).'\\z');
 
         foreach ($hours->schedule as $slot) {
+            if ($slot['open_time'] > $slot['close_time']) {
+                $night = new BusinessHours(['schedule' => [$slot]]);
+                foreach (app(BusinessHoursDialplan::class)->windows($night) as [$open, $window]) {
+                    if ($open) {
+                        $interval = $condition->appendChild($document->createElement('condition'));
+                        foreach ($window as $attribute => $value) {
+                            $interval->setAttribute($attribute, $value);
+                        }
+                    }
+                }
+                continue;
+            }
             $interval = $condition->appendChild($document->createElement('condition'));
             $interval->setAttribute('wday', $slot['day']);
             $interval->setAttribute('time-of-day', $slot['open_time'].'-'.$slot['close_time']);

@@ -65,15 +65,27 @@ class FaxInbox
             ['options' => ['min_range' => 0, 'max_range' => 999]]);
         $ok = $result === '1' && $pages !== false && $pages > 0;
         $now = now();
-        DB::table('pbx_fax_receipts')->insertOrIgnore([
+        DB::transaction(function () use ($tenant, $callUuid, $inbox, $ok, $pages, $now, $finished) {
+            $locked = Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+            $inserted = DB::table('pbx_fax_receipts')->insertOrIgnore([
             'id' => Str::uuid()->toString(), 'tenant_id' => $tenant->id, 'inbox_id' => $inbox->id,
             'call_uuid' => strtolower($callUuid), 'received' => $ok, 'pages' => $pages === false ? 0 : $pages,
             'finished_at' => $now->copy()->setTimestamp($finished), 'created_at' => $now,
         ]);
+            if ($inserted && $ok) {
+                $path = $this->storageRoot().'/'.$tenant->id.'/'.$inbox->id.'/'.strtolower($callUuid).'.tiff';
+                $bytes = realpath($path) === $path && is_file($path) ? (int) @filesize($path) : 0;
+                FaxUsage::record($locked, strtolower($callUuid), null, $pages, $bytes, $inbox->id);
+            }
+        });
     }
 
     public function download(PbxFaxReceipt $receipt, User $actor): string
     {
+        $tenant = Tenant::findOrFail($receipt->tenant_id);
+        abort_unless(($actor->tenant_id === $tenant->id || $actor->nativeOwnerLogin() !== null)
+            && FaxUsage::includes($tenant, $actor->id, $receipt->inbox_id)
+            && FaxUsage::allows($tenant, $actor->id, 'download'), 403);
         abort_unless($receipt->received && Str::isUuid($receipt->call_uuid), 404);
         $path = $this->directory($receipt->tenant_id, $receipt->inbox_id).'/'.$receipt->call_uuid.'.tiff';
         clearstatcache(true, $path);

@@ -324,6 +324,7 @@ class MobileController extends Controller
         $deleted = DB::transaction(function () use ($request, $tokenId) {
             $deleted = $request->user()->tokens()->whereKey($tokenId)->where('name', 'like', 'device-%')->delete();
             if ($deleted) {
+                app(\App\Services\Notifications\DeviceOutbox::class)->revokeInstallation($request->user(), $tokenId);
                 $this->auditManagementPairing($request, 'mobile.device_revoked');
             }
 

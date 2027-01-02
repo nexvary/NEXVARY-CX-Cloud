@@ -78,13 +78,41 @@ final class InvoiceMail
         $rows = ['Invoice' => $bill->invoice_number, 'Start' => $bill->period_from->toDateString(),
             'End' => $bill->period_to->toDateString(), 'Due' => $bill->due_date, 'Currency' => $bill->currency,
             'Subtotal' => $bill->subtotal, 'Tax' => $bill->tax, 'Total' => $bill->total];
-        $html = '<h1>NEXVARY CX Cloud</h1>';
+        // Dompdf has no Arabic shaping. Only the fixed labels are in FriBidi visual order.
+        // Invoice identifiers and numbers remain escaped, left-to-right text.
+        $arabic = [
+            'Invoice' => 'ﺓﺭﻮﺗﺎﻔﻟﺍ', // الفاتورة
+            'Start' => 'ﺔﻳﺍﺪﺒﻟﺍ', // البداية
+            'End' => 'ﺔﻳﺎﻬﻨﻟﺍ', // النهاية
+            'Due' => 'ﻕﺎﻘﺤﺘﺳﻻﺍ', // الاستحقاق
+            'Currency' => 'ﺔﻠﻤﻌﻟﺍ', // العملة
+            'Subtotal' => 'ﺔﺒﻳﺮﻀﻟﺍ ﻞﺒﻗ', // قبل الضريبة
+            'Tax' => 'ﺔﺒﻳﺮﻀﻟﺍ', // الضريبة
+            'Total' => 'ﻲﻟﺎﻤﺟﻹﺍ', // الإجمالي
+        ];
+        $html = '<h1>NEXVARY CX Cloud</h1><table style="width:100%">';
         foreach ($rows as $label => $value) {
-            $html .= '<p>'.$label.' '.e($value).'</p>';
+            $html .= '<tr><td>'.$label.'</td><td>'.e($value).'</td>'
+                .'<td style="text-align:right;font-family:DejaVu Sans">'.$arabic[$label].'</td></tr>';
         }
-        $pdf->loadHtml($html);
+        $pdf->loadHtml($html.'</table>', 'UTF-8');
         $pdf->render();
         return $pdf->output(['compress' => 0]);
+    }
+
+    /** Drain only previously authorized copies. Never reclaim an ambiguous SMTP send. */
+    public function dispatchDue(int $port): array
+    {
+        abort_unless(app()->environment('testing', 'local') && $port >= 1024 && $port <= 65535, 403);
+        $ids = DB::table('invoice_mail_outbox')->whereIn('state', ['queued', 'retry'])
+            ->where('available_at', '<=', now())->orderBy('available_at')->orderBy('id')->limit(20)->pluck('id');
+        $counts = [];
+        foreach ($ids as $id) {
+            $state = $this->deliver($id, $port);
+            $counts[$state] = ($counts[$state] ?? 0) + 1;
+        }
+
+        return $counts;
     }
 
     public function deliver(string $id, int $port): string
@@ -100,10 +128,19 @@ final class InvoiceMail
         $bill = $this->invoice($row->tenant_id, $row->invoice_id);
         $state = 'revoked';
         if ($bill) {
-            $pdf = $this->document($bill);
             $user = $this->admin($row->tenant_id, $row->recipient_id);
             if ($user && Tenant::find($row->tenant_id)?->isActive() && $this->admin($row->tenant_id, $row->requested_by)
                 && hash_equals($row->fingerprint, $this->version($bill, $user))) {
+                $pdf = $this->document($bill);
+                // Permission or invoice contents may change while rendering a PDF.
+                $bill = $this->invoice($row->tenant_id, $row->invoice_id);
+                $user = $this->admin($row->tenant_id, $row->recipient_id);
+                if (!$bill || !$user || !Tenant::find($row->tenant_id)?->isActive()
+                    || !$this->admin($row->tenant_id, $row->requested_by)
+                    || !hash_equals($row->fingerprint, $this->version($bill, $user))) {
+                    $job->where('state', 'sending')->update(['state' => 'revoked', 'updated_at' => now()]);
+                    return 'revoked';
+                }
                 $mail = (new Email())->from('billing@example.test')->to($user->email)
                     ->subject($user->locale === 'ar' ? 'نسخة الفاتورة' : 'Invoice copy')
                     ->text($user->locale === 'ar' ? 'الفاتورة مرفقة.' : 'Invoice attached.')

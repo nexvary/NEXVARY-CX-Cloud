@@ -37,6 +37,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:purge-recordings')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:voice-ai:purge-content')->hourly()->withoutOverlapping(30);
         $schedule->command('nexvary:audit:prune-details')->hourly()->withoutOverlapping(30);
+        if (app()->environment('testing', 'local') && config('nexvary.invoice_lab_port') !== null) {
+            $schedule->call(static function () {
+                $port = filter_var(config('nexvary.invoice_lab_port'), FILTER_VALIDATE_INT);
+                app(\App\Services\Billing\InvoiceMail::class)->dispatchDue($port ?: 0);
+            })->name('nexvary:billing:invoice-lab-due')->everyMinute()->withoutOverlapping(10);
+        }
+        if (app()->environment('testing', 'local') && config('nexvary.subscription_lab')) {
+            $schedule->call(static function () {
+                $scope = explode('/', config('nexvary.subscription_lab'));
+                abort_unless(count($scope) === 2 && \Illuminate\Support\Str::isUuid($scope[0])
+                    && \Illuminate\Support\Str::isUuid($scope[1]), 422);
+                $zone = \App\Models\Tenant::findOrFail($scope[0])->timezone;
+                $period = now($zone)->startOfMonth()->subMonth()->format('Y-m');
+                app(\App\Services\Billing\BillingLedger::class)->closeLabSubscription($scope[0], $scope[1], $period);
+            })->name('nexvary:billing:subscription-lab')->hourly()->withoutOverlapping(20);
+        }
         $schedule->command('nexvary:billing:alerts')->everyFiveMinutes()->withoutOverlapping(10);
         $schedule->command('nexvary:billing:release-expired-holds')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:billing:monthly-drafts')->dailyAt('03:20')->withoutOverlapping(60);
@@ -45,6 +61,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('nexvary:pbx:apply-recording-consent')->everyMinute()->withoutOverlapping(5);
         $schedule->command('nexvary:pbx:expire-voicemail')->hourly()->withoutOverlapping(60);
         $schedule->command('nexvary:pbx:dispatch-voicemail-email')->everyMinute()->withoutOverlapping(10);
+        if (config('notify.enabled')) {
+            $schedule->command('nexvary:notify:deliver')->everyMinute()->withoutOverlapping(10);
+        }
         $schedule->command('nexvary:pbx:dispatch-fax')->everyMinute()->withoutOverlapping(10);
         $schedule->command('nexvary:pbx:dispatch-fax-email')->everyMinute()->withoutOverlapping(10);
     })

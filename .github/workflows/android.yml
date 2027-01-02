@@ -2,7 +2,7 @@ name: "NEXVARY CX Android — CI"
 
 on:
   push:
-    branches: ["integration/cx-update-18-rc2", "integration/cx-update-18-rc2.1", "integration/cx-update-18-rc1", "feature/cx-update-18-fax-reconnect", "feature/cx-update-18", "feature/cx-update-17", "feature/cx-update-16", "feature/cx-update-15", "feature/cx-update-14", "feature/pbx-core-production-12", "feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
+    branches: ["integration/cx-update-18-rc2", "integration/cx-update-18-rc2.1", "integration/cx-update-18-rc3", "integration/cx-update-18-rc1", "feature/cx-update-18-fax-reconnect", "feature/cx-update-18", "feature/cx-update-17", "feature/cx-update-16", "feature/cx-update-15", "feature/cx-update-14", "feature/pbx-core-production-12", "feature/cx-dashboard-mobile-control", "feature/unified-messaging", "feature/stage-1-foundation", "feature/fusionpbx-status", "feature/cx-engineering-integration"]
     paths:
       - "android/**"
       - "app/Http/Controllers/API/MobileController.php"
@@ -84,7 +84,7 @@ jobs:
           done < SHA256SUMS
 
       - name: Upload APK artifact
-        if: github.ref != 'refs/heads/integration/cx-update-18-rc1' && github.ref != 'refs/heads/integration/cx-update-18-rc2' && github.ref != 'refs/heads/integration/cx-update-18-rc2.1'
+        if: github.ref != 'refs/heads/integration/cx-update-18-rc1' && github.ref != 'refs/heads/integration/cx-update-18-rc2' && github.ref != 'refs/heads/integration/cx-update-18-rc2.1' && github.ref != 'refs/heads/integration/cx-update-18-rc3'
         uses: actions/upload-artifact@v4
         with:
           name: nexvary-cx-debug-apk

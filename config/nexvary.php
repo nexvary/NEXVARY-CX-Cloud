@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'recording_lab' => ['user' => env('CX_MINIO_LAB_USER'), 'password' => env('CX_MINIO_LAB_PASSWORD')],
     // ── Installation State ────────────────────────────────────────────────
     'installed' => env('NEXVARY_INSTALLED', false),
     'phone_tenant' => env('NEXVARY_PHONE_TENANT_ID'),
@@ -10,6 +11,9 @@ return [
     'install_secret' => env('NEXVARY_INSTALL_SECRET'),
     'fusionpbx_preconfigured_setup' => env('NEXVARY_FUSIONPBX_PRECONFIGURED_SETUP', false),
     'engineering_mfa_lease' => env('NEXVARY_ENGINEERING_MFA_LEASE', false),
+    'bundle_lab' => env('CX_BUNDLE_LAB'),
+    'subscription_lab' => env('CX_SUBSCRIPTION_LAB'),
+    'invoice_lab_port' => env('CX_INVOICE_LAB_PORT'),
     'smtp_admin_hosts' => env('NEXVARY_SMTP_ADMIN_HOSTS', ''),
     'version' => env('NEXVARY_VERSION', '1.0.0'),
 
@@ -40,6 +44,7 @@ return [
         'fax_pdf_binary' => env('NEXVARY_FAX_PDF_BINARY'),
         'fax_pdf_renderer' => env('NEXVARY_FAX_PDF_RENDERER'),
         'fax_outbox_enabled' => env('NEXVARY_FAX_OUTBOX_ENABLED', false),
+        'fax_mail_binding' => env('NEXVARY_FAX_MAIL_BINDING'),
         'fax_internal_retry' => env('NEXVARY_FAX_INTERNAL_RETRY', false),
         'fax_external_enabled' => env('NEXVARY_FAX_EXTERNAL_ENABLED', false),
         'fax_email_enabled' => env('NEXVARY_FAX_EMAIL_ENABLED', false),
@@ -54,6 +59,8 @@ return [
 
     'billing' => [
         'enforce_outbound_limits' => env('NEXVARY_BILLING_OUTBOUND_LIMITS', false),
+        // Optional private local file; supplier costs are reported only when a contract is configured.
+        'supplier_tariffs' => env('NEXVARY_SUPPLIER_TARIFFS', storage_path('app/private/supplier-tariffs.csv')),
     ],
 
     // ── WebRTC Bridge ─────────────────────────────────────────────────────

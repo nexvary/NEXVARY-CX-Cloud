@@ -178,6 +178,10 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
 
     Route::prefix('pbx')->name('pbx.')->middleware(['nexvary.admin', RequireLocalPbx::class])->group(function () {
         Route::get('/fax', [\App\Http\Controllers\PBX\FaxController::class, 'index'])->name('fax.index');
+        Route::post('/fax/contacts', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'saveContacts'])
+            ->middleware('throttle:20,1,pbx-fax-contacts:')->name('fax.contacts.save');
+        Route::delete('/fax/contacts/{contact}', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'removeContact'])
+            ->whereUuid('contact')->name('fax.contacts.remove');
         Route::post('/fax/drafts', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'draft'])
             ->middleware('throttle:6,1,pbx-fax-draft:')->name('fax.drafts.store');
         Route::get('/fax/drafts/{draft}', [\App\Http\Controllers\PBX\FaxOutboxController::class, 'retrieve'])
@@ -259,6 +263,8 @@ Route::middleware(['installed', 'auth', AuthenticateBrowserSession::class, \App\
         // Voicemail
         Route::get('/voicemail',              [VoicemailController::class, 'index'])->name('voicemail.index');
         Route::get('/voicemail/{box}',        [VoicemailController::class, 'show'])->whereUuid('box')->name('voicemail.show');
+        Route::post('/voicemail/{box}/{msg}/forward', [SharedVoicemailController::class, 'forward'])
+            ->whereUuid(['box', 'msg'])->middleware('throttle:12,1,pbx-voicemail-forward:')->name('voicemail.forward');
         Route::patch('/voicemail/{box}/share', [SharedVoicemailController::class, 'share'])->whereUuid('box')
             ->middleware('throttle:12,1,pbx-voicemail-share:')->name('voicemail.share');
         Route::post('/voicemail/{box}/pin', [VoicemailController::class, 'rotatePin'])->whereUuid('box')

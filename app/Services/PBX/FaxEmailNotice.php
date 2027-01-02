@@ -27,7 +27,8 @@ class FaxEmailNotice
 
     public function eligible(Tenant $tenant, PbxFaxInbox $inbox, User $user): bool
     {
-        return $tenant->isActive() && $inbox->enabled && $inbox->tenant_id === $tenant->id && ($user->tenant_id === $tenant->id || $user->nativeOwnerLogin() !== null)
+        return FaxUsage::allows($tenant, $user->id, 'receive') && FaxUsage::includes($tenant, $user->id, $inbox->id)
+            && $tenant->isActive() && $inbox->enabled && $inbox->tenant_id === $tenant->id && ($user->tenant_id === $tenant->id || $user->nativeOwnerLogin() !== null)
             && $user->active && $user->deleted_at === null
             && $this->address($user) !== null && $user->hasAnyRole(['admin', 'superadmin']);
     }
@@ -53,7 +54,7 @@ class FaxEmailNotice
     public function reportRecipient(Tenant $tenant, User $user): ?string
     {
         $address = $this->address($user);
-        if (!$address || !$this->available() || !$tenant->isActive() || !$user->active || $user->deleted_at !== null
+        if (!FaxUsage::allows($tenant, $user->id, 'receive') || !$address || !$this->available() || !$tenant->isActive() || !$user->active || $user->deleted_at !== null
             || ($user->tenant_id !== $tenant->id && $user->nativeOwnerLogin() === null)
             || !$user->hasAnyRole(['admin', 'superadmin'])) {
             return null;
@@ -152,6 +153,7 @@ class FaxEmailNotice
                 if (!$address || !hash_equals($preference->recipient_fingerprint, $this->fingerprint($current, $address))) {
                     break;
                 }
+                app(\App\Services\Notifications\DeviceOutbox::class)->publish($activeTenant->id, $current->id, 'fax_received', $id);
                 $state = $this->send($current, $id, $address, $activeInbox, $preference);
                 if ($state !== null) {
                     $counts[$state]++;

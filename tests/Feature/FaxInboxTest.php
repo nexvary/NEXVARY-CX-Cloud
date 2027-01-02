@@ -285,3 +285,27 @@ it('attaches only future receipts after separate consent and removes the private
         ->and($temp)->not->toBeFile();
     $this->artisan('nexvary:pbx:dispatch-fax-email')->expectsOutputToContain('0 sent, 0 failed');
 });
+
+it('scopes inboxes by department, tenant and explicit user restrictions', function () {
+    $this->actingAs($this->actor);
+    foreach (['North','South'] as $name) {
+        $this->post(route('pbx.fax.store'), compact('name'))->assertRedirect();
+    }
+    $one = PbxFaxInbox::where('name', 'North')->sole();
+    $two = PbxFaxInbox::where('name', 'South')->sole();
+    $second = User::factory()->create(['tenant_id' => $this->tenant->id])->assignRole('admin');
+    $a = (string) Str::uuid();
+    $b = (string) Str::uuid();
+    $this->tenant->update(['settings' => ['fax_limits' => [
+        'memberships' => [$this->actor->id => $a, $second->id => $b],
+        'inboxes' => [$one->id => $a, $two->id => $b]],
+        'fax_permissions' => ['departments' => [$a => ['read'], $b => ['read','manage']],
+            'users' => [$second->id => ['read']]]]]);
+    $this->get(route('pbx.fax.show', $one))->assertOk();
+    $this->get(route('pbx.fax.show', $two))->assertNotFound();
+    $this->get(route('pbx.fax.download', [$one, Str::uuid()]))->assertForbidden();
+    $this->actingAs($second)->get(route('pbx.fax.show', $one))->assertNotFound();
+    $this->get(route('pbx.fax.show', $two))->assertOk();
+    $this->post(route('pbx.fax.store'), ['name' => 'Extra'])->assertForbidden();
+    $this->actingAs($this->otherActor)->get(route('pbx.fax.show', $one))->assertNotFound();
+});

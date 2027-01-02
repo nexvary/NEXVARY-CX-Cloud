@@ -56,3 +56,35 @@ it('confirms actual FreeSWITCH tier ordering before accepting managed agent allo
     'stale observed level' => [[2, 3], false],
     'invalid tier metadata' => [['bad', 3], false],
 ]);
+
+it('never unloads a live or unverifiable queue during disable', function (string $reply) {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $queue = new CallQueue;
+    $queue->id = (string) Str::uuid();
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->once()
+        ->with("callcenter_config queue list members nexvary-q-{$queue->id}@lab.test")->andReturn($reply);
+    $writer = Mockery::mock(FusionPbxConfigService::class);
+    $writer->shouldNotReceive('reconcileManagedQueue');
+    expect(fn () => (new ManagedQueueProvisioningService($writer, $switch))
+        ->reconcile($queue, 'lab.test', null, false))->toThrow(RuntimeException::class, 'Cannot unload');
+})->with(["uuid|state\nx|Trying\n+OK", "uuid|state\nx|Answered\n+OK", "uuid|state\nx|Waiting\n+OK", "-ERR"]);
+
+it('preserves tiers if a new offer starts between preflight and the locked switch update', function () {
+    config(['nexvary.freeswitch.fusionpbx' => false]);
+    $queue = new CallQueue;
+    $queue->id = (string) Str::uuid();
+    $name = "nexvary-q-{$queue->id}@lab.test";
+    $agent = "nx-q-{$queue->id}-".Str::uuid();
+    $switch = Mockery::mock(FreeSwitchService::class);
+    $switch->shouldReceive('api')->with("callcenter_config queue list members {$name}")->twice()
+        ->andReturn("+OK", "uuid|state\n".Str::uuid()."|Trying\n+OK");
+    $switch->shouldReceive('api')->with('reloadxml')->once()->andReturn('+OK');
+    $switch->shouldReceive('api')->with("callcenter_config queue list tiers {$name}")->once()
+        ->andReturn("queue|agent|state|level|position\n{$name}|{$agent}|Ready|1|1\n+OK");
+    $writer = Mockery::mock(FusionPbxConfigService::class);
+    $writer->shouldReceive('reconcileManagedQueue')->once()->andReturnUsing(function ($domain, $id, $route, $definitions, $reload) {
+        expect($reload(['queues' => '/nonexistent/queues.xml']))->toBeFalse();
+    });
+    (new ManagedQueueProvisioningService($writer, $switch))->reconcile($queue, 'lab.test', null, false);
+});

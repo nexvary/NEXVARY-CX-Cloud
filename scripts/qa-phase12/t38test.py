@@ -16,8 +16,8 @@ step = bind('t38_terminal_send_timeout', integer, ptr, integer)
 accept = bind('t38_core_rx_ifp_packet', integer, ptr, ptr, integer, integer)
 
 
-def run(directory, caller, disconnected=False):
-    original = pages()[::(-1 if caller else 1)]
+def run(directory, caller, disconnected=False, page_count=2, document=None):
+    original = document if document is not None else pages(page_count)[::(-1 if caller else 1)]
     source, target = directory / 'send.tif', directory / 'receive.tif'
     original[0].save(source, save_all=True, append_images=original[1:], compression='group3', dpi=(204, 98))
     queue, sequence, completed = deque(), [0, 0], {}
@@ -41,7 +41,7 @@ def run(directory, caller, disconnected=False):
             watch(state(terminal), finish, side+1)
         send(state(terminals[caller]), bytes(source), -1, -1)
         receive(state(terminals[1-caller]), bytes(target), -1)
-        for tick in range(9000):
+        for tick in range(9000 + 2000 * max(0, page_count - 2)):
             for terminal in terminals:
                 step(terminal, 160)
             while queue:

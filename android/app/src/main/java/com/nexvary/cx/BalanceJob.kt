@@ -22,6 +22,7 @@ import kotlinx.coroutines.*
 import javax.inject.Inject
 
 private const val CHANNEL = "prepaid_balance"
+private const val EPISODE = "delivered_generation"
 private const val JOB = 18183
 private val decimal = Regex("[0-9]{1,9}([.][0-9]{1,6})?")
 
@@ -96,10 +97,34 @@ internal fun BalanceAlert(account: MobileBillingAccount) {
     if (failed) Text(stringResource(R.string.balance_denied))
 }
 
+// A personal net-balance threshold may fire without a server cash-balance event.
+// A rejected or lost request must never fall through to personal delivery.
+internal suspend fun deliverVerifiedBalance(
+    api: BalanceDeliveryApi, id: String, eligible: () -> Boolean,
+    recheck: suspend () -> Boolean, post: (String?) -> Boolean,
+) {
+    if (!eligible()) return
+    val lease = api.claim(id).lease
+    if (!eligible()) return
+    val offer = lease?.let {
+        check(java.util.UUID.fromString(it).toString() == it)
+        api.receive(id, it).also { receipt ->
+            check(receipt.kind == "low_balance" && java.util.UUID.fromString(receipt.event).toString() == receipt.event)
+        }
+    }
+    if (!eligible() || !recheck() || !eligible()) return
+    val delivered = post(offer?.event)
+    if (lease != null && eligible()) {
+        val receipt = AlertResult(if (delivered) "acknowledged" else "failed")
+        check(api.result(id, lease, receipt) == receipt)
+    }
+}
+
 @AndroidEntryPoint
 class BalanceJob : JobService() {
     @Inject lateinit var credentials: CredentialRepository
     @Inject lateinit var api: BillingApiService
+    @Inject lateinit var delivery: BalanceDeliveryApi
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -112,22 +137,41 @@ class BalanceJob : JobService() {
         fun current() = scheduler.getPendingJob(JOB)?.extras?.getString("generation") == generation
         fun eligible() = current() && grant != null && grant == credentials.credentials.value &&
             grant.deviceToken.isNotBlank() && grant.serverUrl.startsWith("https://") && canNotify()
+        val alerts = getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
+        work?.cancel()
         work = CoroutineScope(Dispatchers.Main).launch {
+            var retry = false
             try {
                 val low = verifyLowBalance(id, config.getString("currency").orEmpty(),
                     config.getString("threshold").orEmpty(), ::eligible) { api.account(id) }
                 if (!current()) return@launch
                 if (!low) {
+                    if (eligible()) alerts.edit().remove(EPISODE).apply()
                     manager.cancel(JOB)
                     return@launch
                 }
-                deliverBalanceAlert(::eligible)
+                // Keep the episode across process restarts and notification dismissal.
+                // A new subscription always receives a fresh random generation.
+                deliverVerifiedBalance(delivery, id, ::eligible, {
+                    lowBalance(api.account(id), id, config.getString("currency").orEmpty(),
+                        config.getString("threshold").orEmpty())
+                }) { event ->
+                    val already = alerts.getString(EPISODE, null) == generation ||
+                        (event != null && alerts.getString("event", null) == event)
+                    val sent = already || notifyLowBalanceOnce(generation, ::eligible)
+                    if (sent && event != null) alerts.edit().putString("event", event)
+                        .putString(EPISODE, generation).apply()
+                    sent
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: java.io.IOException) {
+                retry = eligible()
+                if (current()) manager.cancel(JOB)
             } catch (_: Exception) {
                 if (current()) manager.cancel(JOB)
             } finally {
-                if (isActive) jobFinished(params, false)
+                if (isActive) jobFinished(params, retry)
             }
         }
         return true
@@ -135,18 +179,27 @@ class BalanceJob : JobService() {
 
     override fun onStopJob(params: JobParameters): Boolean {
         work?.cancel()
-        return false
+        return true
     }
 }
 
-internal fun Context.deliverBalanceAlert(eligible: () -> Boolean) {
+internal fun Context.notifyLowBalanceOnce(generation: String, eligible: () -> Boolean): Boolean {
+    val alerts = getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
+    if (alerts.getString(EPISODE, null) == generation || !deliverBalanceAlert(eligible)) return false
+    alerts.edit().putString(EPISODE, generation).apply()
+    return true
+}
+
+internal fun Context.deliverBalanceAlert(eligible: () -> Boolean): Boolean {
     val manager = getSystemService(NotificationManager::class.java)
     val title = getString(R.string.balance_low)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_DEFAULT))
     val open = PendingIntent.getActivity(this, JOB, Intent(this, MainActivity::class.java),
         PendingIntent.FLAG_IMMUTABLE)
-    if (eligible()) manager.notify(JOB, NotificationCompat.Builder(this, CHANNEL)
+    if (!eligible() || manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+    manager.notify(JOB, NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title)
         .setVisibility(NotificationCompat.VISIBILITY_SECRET).setOnlyAlertOnce(true)
         .setTimeoutAfter(15 * 60 * 1000L).setContentIntent(open).setAutoCancel(true).build())
+    return true
 }

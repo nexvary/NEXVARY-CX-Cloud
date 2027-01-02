@@ -101,6 +101,9 @@ it('ties independent gateway costs to original debits and UTC starts across a li
     profitFiles($this, array_reverse($rows), array_reverse($rates));
     $this->artisan($this->command, $publish)->assertSuccessful();
     $this->assertDatabaseCount('provider_reconciliations', 1);
+    profitFiles($this, ["$second,15,GBP,0.360000", "$first,60,GBP,00.750"], $rates);
+    $this->artisan($this->command, $publish)->assertSuccessful();
+    $this->assertDatabaseCount('provider_reconciliations', 1);
     profitFiles($this, ["$third,60,USD,0.10"], ['unassigned,44,USD,0.10,0,1,1']);
     $this->artisan($this->command, ['account' => $usd->id] + $publish)->assertSuccessful();
     $data = $this->actingAs($this->admin)->getJson($this->url)->assertOk()->json();

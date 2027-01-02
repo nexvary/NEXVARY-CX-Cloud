@@ -126,3 +126,49 @@ it('selects announcements only within the tenant and compiles playback before th
     expect(fn () => $compiler->compile($this->tenant->id, $domain, $flow, 2, $operation, $graph))
         ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
 });
+
+it('compiles three scoped greetings with holiday precedence and exclusive close in two timezones', function () {
+    $media = app(\App\Services\PBX\AnnouncementMedia::class);
+    $mail = app(\App\Services\PBX\VoicemailMailbox::class);
+    foreach ([[$this->tenant, 'Asia/Riyadh'], [$this->foreign, 'America/New_York']] as [$tenant, $zone]) {
+        $plan = \App\Models\BusinessHours::create(['tenant_id' => $tenant->id, 'name' => 'Office',
+            'timezone' => $zone, 'enabled' => true, 'holidays' => ['2026-12-25'],
+            'schedule' => [['day' => '2-6', 'open_time' => '09:00', 'close_time' => '17:00']]]);
+        foreach (['open', 'closed', 'holiday'] as $name) {
+            $clips[$name] = $media->store($tenant, $name, UploadedFile::fake()->createWithContent('clip.wav', $this->wave));
+        }
+        $box = \App\Models\Extension::factory()->create(['tenant_id' => $tenant->id, 'number' => '4101',
+            'voicemail_enabled' => true, 'enabled' => true, 'forward_enabled' => false, 'dnd_enabled' => false,
+            'follow_me_destinations' => null]);
+        $policy = ['hours' => $plan->id, 'closed' => $clips['closed']->id, 'holiday' => $clips['holiday']->id];
+        $box->forceFill(['vm_schedule' => $policy, 'vm_prompt_id' => $clips['open']->id])->save();
+        $xml = simplexml_load_string($mail->fallback($tenant, $box->fresh()));
+        expect($xml->xpath('//action[@data="timezone='.$zone.'"]'))->toHaveCount(1);
+        $branches = $xml->xpath('//condition[action[@application="playback"]]');
+        expect($branches)->toHaveCount(3);
+        foreach (['holiday', 'open', 'closed'] as $index => $name) {
+            expect((string) $branches[$index]->xpath('action[@application="playback"]')[0]['data'])->toBe($media->playback($clips[$name]));
+        }
+        expect((string) $branches[0]['year'])->toBe('2026')->and((string) $branches[0]['mday'])->toBe('25')
+            ->and((string) $branches[1]['time-of-day'])->toBe('09:00:00-16:59:59');
+        foreach (['08:59:59' => 'closed', '09:00:00' => 'open', '16:59:59' => 'open', '17:00:00' => 'closed'] as $time => $expected) {
+            [$start, $end] = explode('-', (string) $branches[1]['time-of-day']);
+            expect($time >= $start && $time <= $end ? 'open' : 'closed')->toBe($expected);
+        }
+        if (isset($foreignPlan)) {
+            $box->vm_schedule = ['hours' => $foreignPlan] + $policy;
+            expect(fn () => $mail->fallback($tenant, $box))->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        }
+        $foreignPlan = $plan->id;
+    }
+});
+
+it('splits the overnight mailbox window at local midnight behind the holiday override', function ($zone) {
+    $hours = new \App\Models\BusinessHours(['timezone' => $zone, 'holidays' => ['2026-11-01'],
+        'schedule' => [['day' => '6-7', 'open_time' => '22:00', 'close_time' => '02:30']]]);
+    $windows = app(\App\Services\PBX\BusinessHoursDialplan::class)->windows($hours);
+    expect(array_key_first($windows))->toBe('holiday-2026-11-01')
+        ->and($windows['window-0'][1]['time-of-day'])->toBe('22:00:00-23:59:59')
+        ->and($windows['window-0-next-7'][1])->toBe(['wday' => '1', 'time-of-day' => '00:00:00-02:29:59'])
+        ->and($windows['window-0-next-6'][1]['wday'])->toBe('7');
+})->with(['Africa/Cairo', 'Asia/Riyadh', 'America/New_York']);
