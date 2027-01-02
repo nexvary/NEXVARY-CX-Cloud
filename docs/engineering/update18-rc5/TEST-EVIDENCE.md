@@ -27,3 +27,23 @@ Historical review refers to the exact lines at 47eb5c3. Component reruns supplem
 ## Privacy
 
 Final functional check texlua scripts/qa-privacy.lua passed. Synthetic bridge controls require approved identity, reject conflicting headers, denied or unsupported requests, and prohibit transparent fallback on rejection. Separate hosted admission job checks normal, private and normal-again INVITEs with PAI. X15 remains field-only.
+
+## Final integration
+
+Source 4bfbd28347d7f8c024b41cecc2788bf8942aa7fa on PR 22. [CI](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/53180830268) PASSED. PHP 8.3 and 8.5 each 992 passed, 16373 assertions, 3 guarded skips. Separate managed FusionPBX fixture passed. [Docker](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/53180832977) PASSED with 82 successful steps and 16 SKIPPED optional Android lab steps. Duplicate push 53180830284 CANCELLED by concurrency. [Native voicemail](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/53180830332), [switch image verification](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/53180833000), and secret scans 53180832983 and 53180830334 PASSED. No Android source change. Device signing and continuous soak NOT RUN.
+
+[Final settlement](https://github.com/nexvary/NEXVARY-CX-Cloud/actions/runs/53180832977/artifacts/18419056252). A 10 s buy GBP 0.050000 sell 0.100000. B 5 s buy 0.037500 sell 0.100000. Gross GBP 0.112500. Opening 10.00 closing 9.80, one debit and one invoice entry. Three-second consultation excluded. Actual CDR replays in normal, reversed and five concurrent deliveries preserved balances and ledger. Cutoff 12 s billed 12 s with zero balance and holds. Bundle race one winner with 60 included and 6 excess seconds.
+
+## F2
+
+4bfbd283, synthetic organization/department DID lifecycle. PostgreSQL and Laravel InboundNumberPolicy rejected a second active allocation, FlowCompiler and FusionPbxConfigService emitted the switch routes. Scoped grants and department isolation were checked with FaxInboxTest plus local membership probes. Actual XML reload was applied in a separate network-none FreeSWITCH 1.10.11 lab. The publication probe staged files before switch reload. No carrier participated.
+
+Direct Sofia fax attempts stalled and were cleared with zero pages. They are excluded. On the local mod_loopback path with mod_spandsp the same two-page TIFF went through txfax/rxfax on each route. Inbound DID 86001 first reached Sales, then Support after reassignment. Independent 86002 reached the other tenant. Disabling 86001 returned NO_ROUTE_DESTINATION on both legs. Counts in Sales, Support and the other organization progressed 1/0/0, 1/1/0, 1/1/1 and stayed 1/1/1. Sender and receiver XML CDRs reported success and two pages for all three transfers. All six 1728 by 2156 pages had zero differing pixels over source rows 90 to 1839 after the 32-row fax header. Each unmodified inbound XML was submitted twice to the authenticated Laravel HTTP kernel. Exactly three receipts matched the expected tenant, inbox, operation, page count and on-disk usage. This qualifies local allocation and reassignment only. F5 provider negotiation remains separate.
+
+The PHP 8.3 CI job also verified Update 17, RC1, RC2, RC2.1 and five independent restores.
+
+## V5
+
+Tested 4bfbd283 in the isolated native voicemail lab with Laravel-generated directory entries, a SIP software endpoint, authenticated mailbox access, SIP INFO DTMF and PCMU RTP. Slot 1 was recorded, reviewed and saved. Slot 2 was re-recorded before acceptance. A caller received the replacement tone (900 Hz in 42 dominant 100 ms windows, zero for the rejected 700 Hz take). Abandoning a third recording before confirmation preserved slot 2. Selecting the prior greeting restored slot 1. Review, reselection and a fresh incoming call each produced 72 dominant 100 ms windows at 500 Hz. The separate mailbox had no preference or message changes. This qualifies native greeting recording, with no physical handset claim.
+
+V15 partial probe only. A separate SIP deposit produced a new-message event (1 new, 0 saved). Mailbox playback returned 88 dominant 100 ms windows at the 1100 Hz source frequency. No handset indicator or complete deletion and navigation qualification.
